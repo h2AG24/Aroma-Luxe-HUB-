@@ -394,6 +394,9 @@
           <div class="flex items-center gap-1 shrink-0">
             <button onclick="setCrmFilter('ALL')" data-crm="ALL" class="crm-pill px-3 py-1.5 rounded-xl text-[11px] font-semibold">All</button>
             <button onclick="setCrmFilter('REPEAT')" data-crm="REPEAT" class="crm-pill px-3 py-1.5 rounded-xl text-[11px] font-semibold">Repeat ★</button>
+            <button onclick="promptClearCustomerData()" class="tap-scale px-3 py-1.5 rounded-xl bg-red-50 dark:bg-red-950/60 text-red-600 dark:text-red-400 text-[11px] font-semibold flex items-center gap-1">
+              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Clear Data
+            </button>
           </div>
         </div>
 
@@ -739,44 +742,7 @@
       { id: "PRF-106", name: "Creed Aventus (10ml Decant)", sellPrice: 45000, inStock: false }
     ];
 
-    const DEFAULT_ORDERS = [
-      {
-        id: "ORD-1024",
-        createdAt: Date.now() - 1000,
-        dateStr: "Dec 12, 2026 • 02:15 PM",
-        customerName: "Ma Kay Kay",
-        customerPhone: "09791234567",
-        customerAddress: "Kamayut, Yangon",
-        channel: "TikTok",
-        items: [{ productId: "PRF-105", name: "Miss Dior Blooming Bouquet (10ml)", price: 25000, qty: 2 }],
-        subtotal: 50000,
-        deliveryFee: 3000,
-        grandTotal: 53000,
-        paymentMethod: "KBZPay",
-        status: "Paid",
-        scentProfile: "Floral, Sweet",
-        txRef: "KBZ-8821",
-        notes: ""
-      },
-      {
-        id: "ORD-1023",
-        createdAt: Date.now() - 2000,
-        dateStr: "Dec 11, 2026 • 06:40 PM",
-        customerName: "Ko Soe Soe",
-        customerPhone: "09420099887",
-        customerAddress: "Bahan, Yangon",
-        channel: "TikTok",
-        items: [{ productId: "PRF-101", name: "Dior Sauvage EDP (10ml Decant)", price: 28000, qty: 1 }],
-        subtotal: 28000,
-        deliveryFee: 3000,
-        grandTotal: 31000,
-        paymentMethod: "Cash on Delivery (COD)",
-        status: "Pending",
-        scentProfile: "Fresh, Spicy",
-        txRef: "",
-        notes: ""
-      }
-    ];
+    const DEFAULT_ORDERS = [];
 
     let shopName = "Aroma Hub";
     let products = [];
@@ -835,9 +801,6 @@
         const batch = writeBatch(db);
         DEFAULT_PRODUCTS.forEach(p => {
           batch.set(userDoc("products", p.id), p);
-        });
-        DEFAULT_ORDERS.forEach(o => {
-          batch.set(userDoc("orders", o.id), o);
         });
         batch.set(userDoc("settings", "profile"), { shopName: "Aroma Hub", initialized: true });
         await batch.commit();
@@ -2030,6 +1993,14 @@
       openConfirmDeleteModal();
     }
 
+    function promptClearCustomerData() {
+      pendingDeleteType = "clearAllOrders";
+      pendingDeleteId = null;
+      document.getElementById("confirmDeleteTitle").textContent = "Clear Customer Data?";
+      document.getElementById("confirmDeleteDesc").textContent = "Customer နှင့် Order မှတ်တမ်းအားလုံးကို အပြီးတိုင် ဖျက်မည်လား?";
+      openConfirmDeleteModal();
+    }
+
     function openConfirmDeleteModal() {
       const m = document.getElementById("confirmDeleteModal");
       m.classList.remove("hidden");
@@ -2188,6 +2159,7 @@
       promptDeleteOrder,
       promptDeleteProduct,
       promptClearAllOrders,
+      promptClearCustomerData,
       closeConfirmDeleteModal,
       executeConfirmedDelete,
       openSyncModal,
