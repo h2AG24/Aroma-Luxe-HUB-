@@ -1,0 +1,2211 @@
+<!DOCTYPE html>
+<html lang="my" class="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Aroma Hub — Perfume Order & Inventory Manager</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%2318181b'/%3E%3Crect x='26' y='11' width='12' height='6' rx='2' fill='none' stroke='%23ffffff' stroke-width='2.6'/%3E%3Cpath d='M29 17v4h6v-4' stroke='%23ffffff' stroke-width='2.4' fill='none'/%3E%3Crect x='18' y='21' width='28' height='31' rx='8' fill='none' stroke='%23ffffff' stroke-width='2.6'/%3E%3Cpath d='M32 29l2.1 5.4L39.5 36.5l-5.4 2.1L32 44l-2.1-5.4-5.4-2.1 5.4-2.1z' fill='%23ffffff'/%3E%3C/svg%3E" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['-apple-system', 'BlinkMacSystemFont', '"SF Pro Display"', '"Inter"', 'sans-serif'],
+            mono: ['"SF Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    :root {
+      --bg-canvas: #F5F5F7;
+      --glass-surface: rgba(255, 255, 255, 0.82);
+      --glass-elevated: rgba(255, 255, 255, 0.94);
+      --glass-border: rgba(0, 0, 0, 0.07);
+      --glass-shadow: 0 8px 28px rgba(0, 0, 0, 0.04);
+      --spring-ease: cubic-bezier(0.22, 1, 0.36, 1);
+      --bounce-ease: cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    html.dark {
+      --bg-canvas: #0B0B0D;
+      --glass-surface: rgba(24, 24, 27, 0.80);
+      --glass-elevated: rgba(30, 30, 34, 0.94);
+      --glass-border: rgba(255, 255, 255, 0.09);
+      --glass-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+    }
+
+    body {
+      background-color: var(--bg-canvas);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      -webkit-font-smoothing: antialiased;
+      transition: background-color 0.35s ease, color 0.35s ease;
+      overflow-x: hidden;
+    }
+
+    .liquid-panel {
+      background: var(--glass-surface);
+      backdrop-filter: blur(22px) saturate(160%);
+      -webkit-backdrop-filter: blur(22px) saturate(160%);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--glass-shadow);
+      transition: transform 0.25s var(--spring-ease), box-shadow 0.25s var(--spring-ease), border-color 0.25s ease;
+    }
+
+    .liquid-sheet {
+      background: #FFFFFF;
+      border: 1px solid rgba(0, 0, 0, 0.12);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.18);
+    }
+
+    html.dark .liquid-sheet {
+      background: rgba(28, 28, 32, 0.96);
+      backdrop-filter: blur(28px) saturate(180%);
+      -webkit-backdrop-filter: blur(28px) saturate(180%);
+      border: 1px solid rgba(255, 255, 255, 0.10);
+    }
+
+    .liquid-dock {
+      background: rgba(255, 255, 255, 0.86);
+      backdrop-filter: blur(24px) saturate(180%);
+      -webkit-backdrop-filter: blur(24px) saturate(180%);
+      border: 1px solid rgba(0, 0, 0, 0.08);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.08);
+    }
+
+    html.dark .liquid-dock {
+      background: rgba(28, 28, 32, 0.86);
+      border: 1px solid rgba(255, 255, 255, 0.10);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    }
+
+    .tap-scale {
+      transition: transform 0.18s var(--bounce-ease), background-color 0.18s ease, border-color 0.18s ease, opacity 0.18s ease;
+    }
+    .tap-scale:active {
+      transform: scale(0.96);
+    }
+
+    @keyframes viewReveal {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .view-animate {
+      animation: viewReveal 0.3s var(--spring-ease) both;
+    }
+
+    @keyframes sheetSlideUp {
+      from { opacity: 0; transform: translateY(20px) scale(0.985); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .modal-animate {
+      animation: sheetSlideUp 0.28s var(--spring-ease) both;
+    }
+
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    .pb-safe {
+      padding-bottom: max(5.25rem, calc(4.75rem + env(safe-area-inset-bottom)));
+    }
+    .dock-safe {
+      bottom: max(0.75rem, env(safe-area-inset-bottom));
+    }
+
+    @media screen and (max-width: 768px) {
+      input, select, textarea { font-size: 16px !important; }
+    }
+  </style>
+</head>
+<body class="text-zinc-900 dark:text-zinc-100 min-h-screen flex flex-col md:flex-row">
+
+  <!-- Desktop Left Sidebar -->
+  <aside class="hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 z-30 p-3">
+    <div class="liquid-panel rounded-3xl h-full flex flex-col overflow-hidden">
+      <div class="px-5 py-5 border-b border-zinc-200/70 dark:border-zinc-800/80 flex items-center gap-3">
+        <!-- Custom Aroma Hub Perfume Flacon & Mist Emblem -->
+        <div class="w-10 h-10 rounded-2xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 flex items-center justify-center shrink-0 shadow-sm">
+          <svg viewBox="0 0 36 36" class="w-6 h-6" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <!-- Atomizer Cap -->
+            <rect x="14.2" y="5.5" width="7.6" height="3.6" rx="1.4" stroke="currentColor" stroke-width="1.8"/>
+            <path d="M16.5 9.1V11.8H19.5V9.1" stroke="currentColor" stroke-width="1.6"/>
+            <!-- Fine Mist Dots -->
+            <circle cx="25.5" cy="7.2" r="0.9" fill="currentColor" opacity="0.85"/>
+            <circle cx="28.2" cy="5.8" r="0.7" fill="currentColor" opacity="0.55"/>
+            <circle cx="28.0" cy="8.8" r="0.7" fill="currentColor" opacity="0.55"/>
+            <!-- Glass Perfume Flacon -->
+            <rect x="9.5" y="11.8" width="17" height="18.7" rx="5.2" stroke="currentColor" stroke-width="1.8"/>
+            <!-- Inner Essence Spark -->
+            <path d="M18 16.5L19.3 19.9L22.7 21.2L19.3 22.5L18 25.9L16.7 22.5L13.3 21.2L16.7 19.9L18 16.5Z" fill="currentColor"/>
+          </svg>
+        </div>
+        <div class="min-w-0 flex-1">
+          <input id="sidebarShopName" type="text" value="Aroma Hub" onchange="updateShopName(this.value)"
+            class="bg-transparent font-bold text-[15px] tracking-tight text-zinc-900 dark:text-white focus:outline-none w-full truncate" />
+          <p class="text-[11px] text-zinc-500 dark:text-zinc-400">Perfume Order & Stock</p>
+        </div>
+      </div>
+
+      <nav class="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
+        <button onclick="switchView('dashboard')" id="nav-dashboard" class="nav-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-[13px] font-semibold transition-all">
+          <span class="flex items-center gap-2.5"><i data-lucide="layout-grid" class="w-4 h-4"></i> Dashboard</span>
+        </button>
+
+        <button onclick="switchView('orders')" id="nav-orders" class="nav-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-[13px] font-semibold transition-all">
+          <span class="flex items-center gap-2.5"><i data-lucide="receipt" class="w-4 h-4"></i> Orders Directory</span>
+          <span id="sidebarOrderBadge" class="px-2 py-0.5 text-[11px] font-bold rounded-full bg-zinc-200/80 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300">0</span>
+        </button>
+
+        <div class="pt-4 pb-1 px-3.5 text-[10px] font-bold uppercase tracking-wider text-zinc-400">Inventory & CRM</div>
+
+        <button onclick="switchView('stock')" id="nav-stock" class="nav-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-[13px] font-semibold transition-all">
+          <span class="flex items-center gap-2.5"><i data-lucide="package-check" class="w-4 h-4"></i> Stock Control</span>
+        </button>
+
+        <button onclick="switchView('products')" id="nav-products" class="nav-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-[13px] font-semibold transition-all">
+          <span class="flex items-center gap-2.5"><i data-lucide="tag" class="w-4 h-4"></i> Perfumes Catalog</span>
+        </button>
+
+        <button onclick="switchView('customers')" id="nav-customers" class="nav-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-[13px] font-semibold transition-all">
+          <span class="flex items-center gap-2.5"><i data-lucide="users" class="w-4 h-4"></i> Customers & Scents</span>
+        </button>
+
+        <button onclick="switchView('recycle')" id="nav-recycle" class="nav-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-[13px] font-semibold transition-all">
+          <span class="flex items-center gap-2.5"><i data-lucide="trash-2" class="w-4 h-4"></i> Recycle Bin</span>
+          <span id="sidebarRecycleBadge" class="px-2 py-0.5 text-[11px] font-bold rounded-full bg-zinc-200/80 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400">0</span>
+        </button>
+
+        <div class="pt-4 pb-1 px-3.5 text-[10px] font-bold uppercase tracking-wider text-zinc-400">Analytics</div>
+
+        <button onclick="switchView('reports')" id="nav-reports" class="nav-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-[13px] font-semibold transition-all">
+          <span class="flex items-center gap-2.5"><i data-lucide="bar-chart-3" class="w-4 h-4"></i> Sales Reports</span>
+        </button>
+      </nav>
+
+      <div class="p-3 border-t border-zinc-200/70 dark:border-zinc-800/80">
+        <button onclick="openCreateOrderModal()" class="tap-scale w-full py-2.5 px-4 rounded-2xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 font-semibold text-[13px] flex items-center justify-center gap-2">
+          <i data-lucide="plus" class="w-4 h-4"></i> New Order
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main Content Shell -->
+  <div class="flex-1 md:pl-64 flex flex-col min-h-screen pb-safe md:pb-8">
+
+    <!-- Top Header -->
+    <header class="sticky top-0 z-20 px-3 sm:px-6 pt-3">
+      <div class="liquid-panel rounded-2xl max-w-6xl mx-auto px-3.5 sm:px-5 h-14 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <!-- Mobile Custom Aroma Hub Logo -->
+          <div class="md:hidden w-8 h-8 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 flex items-center justify-center shrink-0 shadow-sm">
+            <svg viewBox="0 0 36 36" class="w-5 h-5" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <rect x="14.2" y="5.5" width="7.6" height="3.6" rx="1.4" stroke="currentColor" stroke-width="1.9"/>
+              <path d="M16.5 9.1V11.8H19.5V9.1" stroke="currentColor" stroke-width="1.7"/>
+              <circle cx="25.5" cy="7.2" r="0.9" fill="currentColor" opacity="0.85"/>
+              <circle cx="28.2" cy="5.8" r="0.7" fill="currentColor" opacity="0.55"/>
+              <rect x="9.5" y="11.8" width="17" height="18.7" rx="5.2" stroke="currentColor" stroke-width="1.9"/>
+              <path d="M18 16.5L19.3 19.9L22.7 21.2L19.3 22.5L18 25.9L16.7 22.5L13.3 21.2L16.7 19.9L18 16.5Z" fill="currentColor"/>
+            </svg>
+          </div>
+          <div class="min-w-0">
+            <input id="mobileShopName" type="text" value="Aroma Hub" onchange="updateShopName(this.value)"
+              class="md:hidden bg-transparent font-bold text-[15px] tracking-tight text-zinc-900 dark:text-white focus:outline-none w-32 truncate" />
+            <h1 id="pageTitle" class="hidden md:block font-bold text-[15px] tracking-tight text-zinc-900 dark:text-white">Dashboard</h1>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1.5 sm:gap-2">
+          <button onclick="openSyncModal()" id="syncBadgeBtn" class="tap-scale inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-zinc-100 dark:bg-zinc-800/90 text-zinc-700 dark:text-zinc-300 text-[11px] font-semibold">
+            <span id="syncStatusDot" class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
+            <span id="syncStatusText" class="hidden sm:inline">Connecting...</span>
+            <i data-lucide="cloud" class="w-3.5 h-3.5 sm:hidden"></i>
+          </button>
+
+          <button onclick="toggleTheme()" id="themeToggleBtn" aria-label="Toggle Theme" class="tap-scale w-8 h-8 rounded-xl bg-zinc-100 dark:bg-zinc-800/90 flex items-center justify-center text-zinc-700 dark:text-zinc-200">
+            <i data-lucide="sun" id="themeIconSun" class="w-4 h-4 hidden"></i>
+            <i data-lucide="moon" id="themeIconMoon" class="w-4 h-4"></i>
+          </button>
+
+          <button onclick="openCreateOrderModal()" class="tap-scale inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-[12px] font-semibold">
+            <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+            <span>Order</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Container -->
+    <main class="flex-1 max-w-6xl w-full mx-auto px-3 sm:px-6 pt-4 space-y-4">
+
+      <!-- ==================== 1. DASHBOARD VIEW ==================== -->
+      <section id="view-dashboard" class="space-y-4 view-animate">
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div class="liquid-panel rounded-2xl p-4">
+            <div class="flex items-center justify-between text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
+              <span>Total Orders</span>
+              <i data-lucide="shopping-bag" class="w-3.5 h-3.5 text-zinc-400"></i>
+            </div>
+            <div id="kpiTotalOrders" class="text-2xl font-bold tracking-tight mt-1.5 text-zinc-900 dark:text-white">0</div>
+          </div>
+
+          <div class="liquid-panel rounded-2xl p-4">
+            <div class="flex items-center justify-between text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
+              <span>Pending</span>
+              <i data-lucide="clock" class="w-3.5 h-3.5 text-zinc-400"></i>
+            </div>
+            <div id="kpiPendingOrders" class="text-2xl font-bold tracking-tight mt-1.5 text-zinc-900 dark:text-white">0</div>
+          </div>
+
+          <div class="liquid-panel rounded-2xl p-4">
+            <div class="flex items-center justify-between text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
+              <span>Paid Orders</span>
+              <i data-lucide="check-circle-2" class="w-3.5 h-3.5 text-emerald-500"></i>
+            </div>
+            <div id="kpiPaidOrders" class="text-2xl font-bold tracking-tight mt-1.5 text-emerald-600 dark:text-emerald-400">0</div>
+          </div>
+
+          <div class="liquid-panel rounded-2xl p-4">
+            <div class="flex items-center justify-between text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
+              <span>Total Revenue</span>
+              <i data-lucide="wallet" class="w-3.5 h-3.5 text-zinc-400"></i>
+            </div>
+            <div id="kpiRevenue" class="text-lg sm:text-xl font-bold tracking-tight mt-1.5 text-zinc-900 dark:text-white">0 Ks</div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div class="lg:col-span-2 liquid-panel rounded-2xl overflow-hidden">
+            <div class="px-4 py-3.5 border-b border-zinc-200/70 dark:border-zinc-800/80 flex items-center justify-between">
+              <h2 class="font-bold text-[13px] text-zinc-900 dark:text-white">Recent Orders</h2>
+              <button onclick="switchView('orders')" class="text-[12px] font-semibold text-zinc-500 hover:text-zinc-900 dark:hover:text-white">View All →</button>
+            </div>
+            <div id="dashboardRecentOrders" class="divide-y divide-zinc-200/60 dark:divide-zinc-800/70"></div>
+          </div>
+
+          <div class="liquid-panel rounded-2xl overflow-hidden">
+            <div class="px-4 py-3.5 border-b border-zinc-200/70 dark:border-zinc-800/80">
+              <h2 class="font-bold text-[13px] text-zinc-900 dark:text-white">Top Perfumes</h2>
+            </div>
+            <div id="dashboardPopularProducts" class="p-4 space-y-3"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== 2. ORDERS DIRECTORY VIEW ==================== -->
+      <section id="view-orders" class="hidden space-y-3 view-animate">
+        <div class="liquid-panel rounded-2xl p-3 space-y-2.5">
+          <div class="flex gap-2">
+            <div class="relative flex-1">
+              <i data-lucide="search" class="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+              <input id="orderSearchInput" type="text" oninput="renderOrdersList()" placeholder="Order ID, Name, Phone, Perfume..."
+                class="w-full pl-9 pr-3 py-2 rounded-xl bg-zinc-100/90 dark:bg-zinc-800/80 border border-transparent focus:border-zinc-300 dark:focus:border-zinc-700 text-[13px] focus:outline-none" />
+            </div>
+            <button onclick="exportOrdersCSV()" class="tap-scale px-3 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-[12px] font-semibold flex items-center gap-1.5 text-zinc-700 dark:text-zinc-200 shrink-0">
+              <i data-lucide="download" class="w-3.5 h-3.5"></i>
+              <span class="hidden sm:inline">Export CSV</span>
+            </button>
+          </div>
+
+          <div class="flex flex-col sm:flex-row gap-2">
+            <div id="channelFilterBar" class="flex items-center gap-1 overflow-x-auto no-scrollbar pb-0.5">
+              <button onclick="setChannelFilter('ALL')" data-channel="ALL" class="ch-pill px-2.5 py-1 rounded-lg text-[11px] font-semibold shrink-0">All Channels</button>
+              <button onclick="setChannelFilter('TikTok')" data-channel="TikTok" class="ch-pill px-2.5 py-1 rounded-lg text-[11px] font-semibold shrink-0">TikTok</button>
+              <button onclick="setChannelFilter('Facebook')" data-channel="Facebook" class="ch-pill px-2.5 py-1 rounded-lg text-[11px] font-semibold shrink-0">Facebook</button>
+              <button onclick="setChannelFilter('Viber')" data-channel="Viber" class="ch-pill px-2.5 py-1 rounded-lg text-[11px] font-semibold shrink-0">Viber</button>
+              <button onclick="setChannelFilter('Telegram')" data-channel="Telegram" class="ch-pill px-2.5 py-1 rounded-lg text-[11px] font-semibold shrink-0">Telegram</button>
+            </div>
+
+            <div id="statusFilterBar" class="flex items-center gap-1 overflow-x-auto no-scrollbar pb-0.5 sm:ml-auto">
+              <button onclick="setStatusFilter('ALL')" data-status="ALL" class="st-pill px-2.5 py-1 rounded-lg text-[11px] font-semibold shrink-0">All Status</button>
+              <button onclick="setStatusFilter('Pending')" data-status="Pending" class="st-pill px-2.5 py-1 rounded-lg text-[11px] font-semibold shrink-0">Pending</button>
+              <button onclick="setStatusFilter('Paid')" data-status="Paid" class="st-pill px-2.5 py-1 rounded-lg text-[11px] font-semibold shrink-0">Paid</button>
+              <button onclick="setStatusFilter('Delivery Pick Up')" data-status="Delivery Pick Up" class="st-pill px-2.5 py-1 rounded-lg text-[11px] font-semibold shrink-0">Delivery</button>
+              <button onclick="setStatusFilter('Cancelled / Return')" data-status="Cancelled / Return" class="st-pill px-2.5 py-1 rounded-lg text-[11px] font-semibold shrink-0">Cancelled</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="ordersListContainer" class="space-y-2.5"></div>
+      </section>
+
+      <!-- ==================== 3. STOCK CONTROL VIEW ==================== -->
+      <section id="view-stock" class="hidden space-y-3 view-animate">
+        <div class="liquid-panel rounded-2xl p-4 flex items-center justify-between">
+          <div>
+            <h2 class="font-bold text-[14px] text-zinc-900 dark:text-white">Stock Availability</h2>
+            <p class="text-[11px] text-zinc-500">Out of Stock ပိတ်ထားသော ရေမွေးများကို Order တင်ခွင့် ပိတ်ထားပါသည်</p>
+          </div>
+          <span id="stockCountBadge" class="px-2.5 py-1 rounded-full bg-zinc-100 dark:bg-zinc-800 text-[11px] font-bold">0 Items</span>
+        </div>
+        <div id="stockControlList" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+      </section>
+
+      <!-- ==================== 4. PERFUMES CATALOG VIEW ==================== -->
+      <section id="view-products" class="hidden space-y-4 view-animate">
+        <div class="liquid-panel rounded-2xl p-4">
+          <h2 class="font-bold text-[13px] mb-3 text-zinc-900 dark:text-white">Add New Perfume</h2>
+          <form onsubmit="handleAddProduct(event)" class="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+            <input id="prodCodeInput" type="text" placeholder="Code (Auto)"
+              class="px-3 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800/80 text-[13px] focus:outline-none" />
+            <input id="prodNameInput" type="text" required placeholder="Perfume Name & Size *"
+              class="sm:col-span-2 px-3 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800/80 text-[13px] focus:outline-none" />
+            <div class="flex gap-2">
+              <input id="prodSellInput" type="number" required min="0" step="500" placeholder="Price (Ks) *"
+                class="w-full px-3 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800/80 text-[13px] focus:outline-none" />
+              <button type="submit" class="tap-scale px-4 py-2 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 font-semibold text-[12px] shrink-0">Save</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="liquid-panel rounded-2xl overflow-hidden">
+          <div class="px-4 py-3 border-b border-zinc-200/70 dark:border-zinc-800/80 flex items-center justify-between">
+            <h2 class="font-bold text-[13px]">Perfumes Catalog</h2>
+            <span id="catalogCountBadge" class="text-[11px] font-semibold text-zinc-500">0 Items</span>
+          </div>
+          <div id="productsCatalogList" class="divide-y divide-zinc-200/60 dark:divide-zinc-800/70"></div>
+        </div>
+      </section>
+
+      <!-- ==================== 5. CUSTOMERS & SCENTS VIEW ==================== -->
+      <section id="view-customers" class="hidden space-y-3 view-animate">
+        <div class="grid grid-cols-2 gap-3">
+          <div class="liquid-panel rounded-2xl p-3.5">
+            <div class="text-[11px] font-semibold text-zinc-500">Total Customers</div>
+            <div id="crmTotalCustomers" class="text-xl font-bold mt-0.5 text-zinc-900 dark:text-white">0</div>
+          </div>
+          <div class="liquid-panel rounded-2xl p-3.5">
+            <div class="text-[11px] font-semibold text-zinc-500">Repeat Buyers</div>
+            <div id="crmRepeatCustomers" class="text-xl font-bold mt-0.5 text-emerald-600 dark:text-emerald-400">0</div>
+          </div>
+        </div>
+
+        <div class="liquid-panel rounded-2xl p-2.5 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+          <div class="relative flex-1">
+            <i data-lucide="search" class="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+            <input id="customerSearchInput" type="text" oninput="renderCustomersCRM()" placeholder="နာမည်၊ ဖုန်း သို့မဟုတ် ဝယ်ဖူးသော ရေမွေး ရှာရန်..."
+              class="w-full pl-9 pr-3 py-2 rounded-xl bg-zinc-100/90 dark:bg-zinc-800/80 text-[13px] focus:outline-none" />
+          </div>
+          <div class="flex items-center gap-1 shrink-0">
+            <button onclick="setCrmFilter('ALL')" data-crm="ALL" class="crm-pill px-3 py-1.5 rounded-xl text-[11px] font-semibold">All</button>
+            <button onclick="setCrmFilter('REPEAT')" data-crm="REPEAT" class="crm-pill px-3 py-1.5 rounded-xl text-[11px] font-semibold">Repeat ★</button>
+          </div>
+        </div>
+
+        <div id="customersCrmList" class="space-y-2.5"></div>
+      </section>
+
+      <!-- ==================== 6. RECYCLE BIN VIEW ==================== -->
+      <section id="view-recycle" class="hidden space-y-3 view-animate">
+        <div class="liquid-panel rounded-2xl p-4 flex items-center justify-between">
+          <div>
+            <h2 class="font-bold text-[14px]">Recycle Bin</h2>
+            <p class="text-[11px] text-zinc-500">ဖျက်ထားသော Order များကို Recover ပြန်ယူနိုင်ပါသည်</p>
+          </div>
+          <span id="recycleHeaderBadge" class="px-2.5 py-1 rounded-full bg-zinc-100 dark:bg-zinc-800 text-[11px] font-bold">0 Deleted</span>
+        </div>
+        <div id="recycleBinList" class="space-y-2.5"></div>
+      </section>
+
+      <!-- ==================== 7. SALES REPORTS VIEW ==================== -->
+      <section id="view-reports" class="hidden space-y-4 view-animate">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="liquid-panel rounded-2xl p-4">
+            <h3 class="font-bold text-[13px] mb-3">Sales by Channel</h3>
+            <div id="reportChannelBreakdown" class="space-y-2.5"></div>
+          </div>
+          <div class="liquid-panel rounded-2xl p-4">
+            <h3 class="font-bold text-[13px] mb-3">Sales by Status</h3>
+            <div id="reportStatusBreakdown" class="space-y-2.5"></div>
+          </div>
+        </div>
+        <div class="liquid-panel rounded-2xl p-4 flex items-center justify-between">
+          <div>
+            <div class="font-bold text-[13px]">Recycle Bin</div>
+            <div class="text-[11px] text-zinc-500">ဖျက်ထားသော Order များ ကြည့်ရန်</div>
+          </div>
+          <button onclick="switchView('recycle')" class="tap-scale px-3.5 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-[12px] font-semibold">Open Recycle Bin</button>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- Mobile Bottom Floating Dock -->
+  <nav class="md:hidden fixed inset-x-3 dock-safe z-30">
+    <div class="liquid-dock rounded-2xl px-1.5 py-1.5 grid grid-cols-5 gap-1">
+      <button onclick="switchView('dashboard')" id="mnav-dashboard" class="mnav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-[10px] font-semibold">
+        <i data-lucide="layout-grid" class="w-4 h-4 mb-0.5"></i>
+        <span>Dash</span>
+      </button>
+      <button onclick="switchView('orders')" id="mnav-orders" class="mnav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-[10px] font-semibold">
+        <i data-lucide="receipt" class="w-4 h-4 mb-0.5"></i>
+        <span>Orders</span>
+      </button>
+      <button onclick="switchView('stock')" id="mnav-stock" class="mnav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-[10px] font-semibold">
+        <i data-lucide="package-check" class="w-4 h-4 mb-0.5"></i>
+        <span>Stock</span>
+      </button>
+      <button onclick="switchView('products')" id="mnav-products" class="mnav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-[10px] font-semibold">
+        <i data-lucide="tag" class="w-4 h-4 mb-0.5"></i>
+        <span>Catalog</span>
+      </button>
+      <button onclick="switchView('customers')" id="mnav-customers" class="mnav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-[10px] font-semibold">
+        <i data-lucide="users" class="w-4 h-4 mb-0.5"></i>
+        <span>CRM</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- ==================== CREATE / EDIT ORDER MODAL ==================== -->
+  <div id="createOrderModal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-black/50 backdrop-blur-sm p-0 sm:p-4">
+    <div class="liquid-sheet modal-animate w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl max-h-[92vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 bg-zinc-50/90 dark:bg-zinc-900/80 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
+        <div>
+          <h3 id="orderModalTitle" class="font-bold text-[15px] text-zinc-900 dark:text-white">Create New Order</h3>
+          <p id="orderModalSubtitle" class="text-[11px] text-zinc-500 dark:text-zinc-400">Customer နဲ့ ရေမွေး အချက်အလက် ဖြည့်ပါ</p>
+        </div>
+        <button onclick="closeCreateOrderModal()" class="tap-scale w-8 h-8 rounded-full bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 flex items-center justify-center">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <form onsubmit="handleSaveOrder(event)" class="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4 bg-white dark:bg-zinc-900">
+        <!-- 1. Customer -->
+        <div class="space-y-2.5">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">1. Customer Details</div>
+
+          <div id="repeatCustomerBanner" class="hidden p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/60 flex items-center justify-between gap-2 text-[12px]">
+            <div class="min-w-0">
+              <span class="font-bold text-emerald-700 dark:text-emerald-300" id="repeatCustTitle">Repeat Customer</span>
+              <span class="text-emerald-600 dark:text-emerald-400 text-[11px] block truncate" id="repeatCustMeta"></span>
+            </div>
+            <button type="button" onclick="applyRepeatCustomerData()" class="tap-scale px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-semibold shrink-0">Auto-Fill</button>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <input id="ordCustPhone" type="tel" required oninput="handlePhoneLookup(this.value)" placeholder="Phone Number (09...) *"
+              class="px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-800/90 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-white placeholder:text-zinc-400 text-[13px] focus:border-zinc-900 dark:focus:border-white focus:bg-white focus:outline-none transition-colors" />
+            <input id="ordCustName" type="text" required placeholder="Customer Name *"
+              class="px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-800/90 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-white placeholder:text-zinc-400 text-[13px] focus:border-zinc-900 dark:focus:border-white focus:bg-white focus:outline-none transition-colors" />
+          </div>
+
+          <input id="ordCustAddress" type="text" required placeholder="Delivery Address (မြို့နယ် / လိပ်စာ) *"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-800/90 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-white placeholder:text-zinc-400 text-[13px] focus:border-zinc-900 dark:focus:border-white focus:bg-white focus:outline-none transition-colors" />
+
+          <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5">
+            <button type="button" onclick="setModalChannel('TikTok')" data-mch="TikTok" class="mch-pill px-3 py-1.5 rounded-xl text-[11px] font-semibold">TikTok</button>
+            <button type="button" onclick="setModalChannel('Facebook')" data-mch="Facebook" class="mch-pill px-3 py-1.5 rounded-xl text-[11px] font-semibold">Facebook</button>
+            <button type="button" onclick="setModalChannel('Viber')" data-mch="Viber" class="mch-pill px-3 py-1.5 rounded-xl text-[11px] font-semibold">Viber</button>
+            <button type="button" onclick="setModalChannel('Telegram')" data-mch="Telegram" class="mch-pill px-3 py-1.5 rounded-xl text-[11px] font-semibold">Telegram</button>
+          </div>
+        </div>
+
+        <!-- 2. Perfumes (Dropdown Picker) -->
+        <div class="space-y-2.5 pt-3 border-t border-zinc-200 dark:border-zinc-800">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">2. Perfumes</span>
+            <button type="button" onclick="addOrderItemRow()" class="tap-scale text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 border border-zinc-300 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 flex items-center gap-1">
+              <i data-lucide="plus" class="w-3 h-3"></i> Add Perfume
+            </button>
+          </div>
+
+          <div id="orderItemWarning" class="hidden text-[11px] text-red-600 dark:text-red-400 font-semibold"></div>
+          <div id="modalOrderItemsList" class="space-y-2"></div>
+        </div>
+
+        <!-- 3. Delivery & Payment -->
+        <div class="space-y-2.5 pt-3 border-t border-zinc-200 dark:border-zinc-800">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">3. Delivery & Payment</div>
+
+          <div class="flex items-center gap-2">
+            <input id="ordDelivFee" type="number" min="0" step="500" value="0" oninput="recalcOrderTotals()" placeholder="Delivery Fee"
+              class="w-32 px-3.5 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-800/90 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-white text-[13px] font-semibold focus:border-zinc-900 dark:focus:border-white focus:bg-white focus:outline-none" />
+            <button type="button" onclick="setQuickDeliv(0)" class="tap-scale px-3 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 text-[11px] font-semibold">Free</button>
+            <button type="button" onclick="setQuickDeliv(3000)" class="tap-scale px-3 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 text-[11px] font-semibold">3,000</button>
+            <button type="button" onclick="setQuickDeliv(5000)" class="tap-scale px-3 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 text-[11px] font-semibold">5,000</button>
+          </div>
+
+          <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+            <button type="button" onclick="setModalPayMethod('Cash on Delivery (COD)')" data-mpay="Cash on Delivery (COD)" class="mpay-pill px-3 py-1.5 rounded-xl text-[11px] font-semibold shrink-0">COD</button>
+            <button type="button" onclick="setModalPayMethod('KBZPay')" data-mpay="KBZPay" class="mpay-pill px-3 py-1.5 rounded-xl text-[11px] font-semibold shrink-0">KBZPay</button>
+            <button type="button" onclick="setModalPayMethod('WavePay')" data-mpay="WavePay" class="mpay-pill px-3 py-1.5 rounded-xl text-[11px] font-semibold shrink-0">WavePay</button>
+            <button type="button" onclick="setModalPayMethod('Bank Transfer')" data-mpay="Bank Transfer" class="mpay-pill px-3 py-1.5 rounded-xl text-[11px] font-semibold shrink-0">Bank</button>
+          </div>
+
+          <div class="flex items-center gap-1.5">
+            <button type="button" onclick="setModalPayStatus('Pending')" data-mst="Pending" class="mst-pill px-3 py-1.5 rounded-xl text-[11px] font-semibold">Pending</button>
+            <button type="button" onclick="setModalPayStatus('Paid')" data-mst="Paid" class="mst-pill px-3 py-1.5 rounded-xl text-[11px] font-semibold">Paid</button>
+            <button type="button" onclick="setModalPayStatus('Delivery Pick Up')" data-mst="Delivery Pick Up" class="mst-pill px-3 py-1.5 rounded-xl text-[11px] font-semibold">Delivery</button>
+          </div>
+
+          <!-- Optional Toggle -->
+          <button type="button" onclick="toggleOrderOptionalFields()" class="w-full py-1.5 flex items-center justify-between text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">
+            <span>+ Scent Profile & Notes (Optional)</span>
+            <i data-lucide="chevron-down" id="optionalFieldsChevron" class="w-3.5 h-3.5 transition-transform"></i>
+          </button>
+
+          <div id="orderOptionalFields" class="hidden space-y-2 pt-1">
+            <div class="flex flex-wrap gap-1.5">
+              <button type="button" onclick="toggleModalScent('Fresh')" data-scent="Fresh" class="scent-pill px-2.5 py-1 rounded-lg text-[11px] font-semibold">Fresh</button>
+              <button type="button" onclick="toggleModalScent('Woody')" data-scent="Woody" class="scent-pill px-2.5 py-1 rounded-lg text-[11px] font-semibold">Woody</button>
+              <button type="button" onclick="toggleModalScent('Sweet')" data-scent="Sweet" class="scent-pill px-2.5 py-1 rounded-lg text-[11px] font-semibold">Sweet</button>
+              <button type="button" onclick="toggleModalScent('Floral')" data-scent="Floral" class="scent-pill px-2.5 py-1 rounded-lg text-[11px] font-semibold">Floral</button>
+              <button type="button" onclick="toggleModalScent('Spicy')" data-scent="Spicy" class="scent-pill px-2.5 py-1 rounded-lg text-[11px] font-semibold">Spicy</button>
+            </div>
+            <input id="ordTxRef" type="text" placeholder="Transaction Ref (Optional)" class="w-full px-3.5 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-800/90 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-white placeholder:text-zinc-400 text-[12px] focus:border-zinc-900 focus:outline-none" />
+            <input id="ordNotes" type="text" placeholder="Order Notes (Optional)" class="w-full px-3.5 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-800/90 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-white placeholder:text-zinc-400 text-[12px] focus:border-zinc-900 focus:outline-none" />
+          </div>
+        </div>
+
+        <!-- Totals & Submit -->
+        <div class="p-3.5 rounded-2xl bg-zinc-100 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-700 space-y-1 text-[12px]">
+          <div class="flex justify-between text-zinc-600 dark:text-zinc-400"><span>Subtotal</span><span id="modalSubtotal" class="font-semibold text-zinc-800 dark:text-zinc-200">0 Ks</span></div>
+          <div class="flex justify-between text-zinc-600 dark:text-zinc-400"><span>Delivery</span><span id="modalDelivery" class="font-semibold text-zinc-800 dark:text-zinc-200">0 Ks</span></div>
+          <div class="flex justify-between font-bold text-[15px] pt-1.5 border-t border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-white">
+            <span>Grand Total</span><span id="modalGrandTotal">0 Ks</span>
+          </div>
+        </div>
+
+        <button type="submit" id="saveOrderSubmitBtn" class="tap-scale w-full py-3 rounded-2xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 font-bold text-[13px] shadow-sm">
+          Save Order
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== RECEIPT / INVOICE MODAL ==================== -->
+  <div id="receiptModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/45 backdrop-blur-sm p-4">
+    <div class="liquid-sheet modal-animate w-full max-w-sm rounded-3xl overflow-hidden">
+      <div class="px-4 py-3 border-b border-zinc-200/70 dark:border-zinc-800/80 flex items-center justify-between">
+        <span class="font-bold text-[13px]">Digital Receipt</span>
+        <button onclick="closeReceiptModal()" class="tap-scale w-7 h-7 rounded-full bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center">
+          <i data-lucide="x" class="w-3.5 h-3.5"></i>
+        </button>
+      </div>
+
+      <div class="p-4">
+        <div id="receiptPrintable" class="p-4 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-3 text-[12px]">
+          <div class="text-center border-b border-dashed border-zinc-200 dark:border-zinc-800 pb-3">
+            <div class="w-8 h-8 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 mx-auto mb-1.5 flex items-center justify-center">
+              <svg viewBox="0 0 36 36" class="w-5 h-5" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                <rect x="14.2" y="5.5" width="7.6" height="3.6" rx="1.4" stroke="currentColor" stroke-width="1.9"/>
+                <path d="M16.5 9.1V11.8H19.5V9.1" stroke="currentColor" stroke-width="1.7"/>
+                <circle cx="25.5" cy="7.2" r="0.9" fill="currentColor" opacity="0.85"/>
+                <rect x="9.5" y="11.8" width="17" height="18.7" rx="5.2" stroke="currentColor" stroke-width="1.9"/>
+                <path d="M18 16.5L19.3 19.9L22.7 21.2L19.3 22.5L18 25.9L16.7 22.5L13.3 21.2L16.7 19.9L18 16.5Z" fill="currentColor"/>
+              </svg>
+            </div>
+            <div id="rcpShopName" class="font-bold text-[16px] tracking-tight text-zinc-900 dark:text-white">Aroma Hub</div>
+            <div class="text-[11px] text-zinc-400 mt-0.5">Official Perfume Invoice</div>
+          </div>
+
+          <div class="flex justify-between text-[11px] text-zinc-500">
+            <span id="rcpOrderId" class="font-mono font-bold text-zinc-800 dark:text-zinc-200">ORD-0000</span>
+            <span id="rcpDate"></span>
+          </div>
+
+          <div class="p-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-800/70 space-y-0.5 text-[11px]">
+            <div class="font-bold text-zinc-900 dark:text-white" id="rcpCustName">-</div>
+            <div class="text-zinc-500" id="rcpCustPhone">-</div>
+            <div class="text-zinc-500" id="rcpCustAddress">-</div>
+          </div>
+
+          <div id="rcpItemsList" class="divide-y divide-zinc-100 dark:divide-zinc-800"></div>
+
+          <div class="border-t border-dashed border-zinc-200 dark:border-zinc-800 pt-2.5 space-y-1">
+            <div class="flex justify-between text-zinc-500"><span>Subtotal</span><span id="rcpSubtotal">0 Ks</span></div>
+            <div class="flex justify-between text-zinc-500"><span>Delivery</span><span id="rcpDeliv">0 Ks</span></div>
+            <div class="flex justify-between font-bold text-[14px] text-zinc-900 dark:text-white pt-1">
+              <span>Grand Total</span><span id="rcpTotal">0 Ks</span>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between pt-2 border-t border-zinc-100 dark:border-zinc-800 text-[11px]">
+            <span id="rcpPayMethod" class="text-zinc-500">COD</span>
+            <span id="rcpStatusBadge" class="px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 font-bold">Pending</span>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2 mt-3">
+          <button onclick="copyReceiptText()" id="copyReceiptBtn" class="tap-scale py-2.5 px-3 rounded-xl bg-zinc-100 dark:bg-zinc-800 font-semibold text-[12px] flex items-center justify-center gap-1.5">
+            <i data-lucide="copy" class="w-3.5 h-3.5"></i><span>Copy Text</span>
+          </button>
+          <button onclick="printReceipt()" class="tap-scale py-2.5 px-3 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 font-semibold text-[12px] flex items-center justify-center gap-1.5">
+            <i data-lucide="printer" class="w-3.5 h-3.5"></i><span>Print / PDF</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== SYNC & BACKUP MODAL ==================== -->
+  <div id="syncModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/45 backdrop-blur-sm p-4">
+    <div class="liquid-sheet modal-animate w-full max-w-md rounded-3xl p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold text-[15px]">Cloud Sync & Backup</h3>
+        <button onclick="closeSyncModal()" class="tap-scale w-8 h-8 rounded-full bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="p-3 rounded-2xl bg-zinc-100 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-700 space-y-1">
+        <div class="flex items-center justify-between text-[12px]">
+          <span class="font-semibold text-zinc-700 dark:text-zinc-200">Cloud Database</span>
+          <span id="cloudConnectionLabel" class="font-bold text-emerald-600 dark:text-emerald-400">Connecting...</span>
+        </div>
+        <div class="text-[10px] font-mono text-zinc-500 break-all" id="cloudUserIdDisplay">User ID: Authenticating...</div>
+      </div>
+
+      <div class="space-y-2">
+        <div class="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Backup & Restore (JSON)</div>
+        <div class="grid grid-cols-2 gap-2">
+          <button onclick="exportBackupJSON()" class="tap-scale py-2.5 px-3 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-[12px] font-semibold flex items-center justify-center gap-1.5">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i> Backup JSON
+          </button>
+          <label class="tap-scale py-2.5 px-3 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-[12px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer">
+            <i data-lucide="upload" class="w-3.5 h-3.5"></i> Restore JSON
+            <input type="file" accept=".json" onchange="importBackupJSON(event)" class="hidden" />
+          </label>
+        </div>
+      </div>
+
+      <div class="pt-2 border-t border-zinc-200/70 dark:border-zinc-800">
+        <button onclick="promptClearAllOrders()" class="tap-scale w-full py-2.5 px-3 rounded-xl bg-red-50 dark:bg-red-950/50 text-red-600 dark:text-red-400 text-[12px] font-semibold flex items-center justify-center gap-1.5">
+          <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Clear All Sample Orders
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== CONFIRM DELETE MODAL ==================== -->
+  <div id="confirmDeleteModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/45 backdrop-blur-sm p-4">
+    <div class="liquid-sheet modal-animate w-full max-w-xs rounded-3xl p-5 text-center space-y-4">
+      <div class="w-10 h-10 rounded-2xl bg-red-50 dark:bg-red-950/60 text-red-600 mx-auto flex items-center justify-center">
+        <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+      </div>
+      <div>
+        <h3 id="confirmDeleteTitle" class="font-bold text-[15px]">Confirm Action</h3>
+        <p id="confirmDeleteDesc" class="text-[12px] text-zinc-500 mt-1">သေချာပါသလား?</p>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <button onclick="closeConfirmDeleteModal()" class="tap-scale py-2.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-[12px] font-semibold">No</button>
+        <button onclick="executeConfirmedDelete()" class="tap-scale py-2.5 rounded-xl bg-red-600 text-white text-[12px] font-semibold">Yes</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Banner -->
+  <div id="toastBanner" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-all duration-300">
+    <div id="toastText" class="px-4 py-2 rounded-full bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-[12px] font-semibold shadow-lg"></div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, deleteDoc, onSnapshot, collection, writeBatch } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // ========================================================
+    // FIREBASE INITIALIZATION & STATE
+    // ========================================================
+    const appId = typeof __app_id !== "undefined" ? __app_id : "default-app-id";
+    let firebaseConfig = {};
+    try {
+      firebaseConfig = typeof __firebase_config !== "undefined" ? JSON.parse(__firebase_config) : {};
+    } catch (e) {
+      console.error("Invalid Firebase config:", e);
+    }
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    let currentUser = null;
+    let currentUserId = null;
+    let unsubscribers = [];
+    let isDarkTheme = false;
+
+    const DEFAULT_PRODUCTS = [
+      { id: "PRF-101", name: "Dior Sauvage EDP (10ml Decant)", sellPrice: 28000, inStock: true },
+      { id: "PRF-102", name: "Bleu de Chanel EDP (10ml Decant)", sellPrice: 32000, inStock: true },
+      { id: "PRF-103", name: "YSL Y EDP (10ml Decant)", sellPrice: 26000, inStock: true },
+      { id: "PRF-104", name: "Baccarat Rouge 540 (10ml Decant)", sellPrice: 48000, inStock: true },
+      { id: "PRF-105", name: "Miss Dior Blooming Bouquet (10ml)", sellPrice: 25000, inStock: true },
+      { id: "PRF-106", name: "Creed Aventus (10ml Decant)", sellPrice: 45000, inStock: false }
+    ];
+
+    const DEFAULT_ORDERS = [
+      {
+        id: "ORD-1024",
+        createdAt: Date.now() - 1000,
+        dateStr: "Dec 12, 2026 • 02:15 PM",
+        customerName: "Ma Kay Kay",
+        customerPhone: "09791234567",
+        customerAddress: "Kamayut, Yangon",
+        channel: "TikTok",
+        items: [{ productId: "PRF-105", name: "Miss Dior Blooming Bouquet (10ml)", price: 25000, qty: 2 }],
+        subtotal: 50000,
+        deliveryFee: 3000,
+        grandTotal: 53000,
+        paymentMethod: "KBZPay",
+        status: "Paid",
+        scentProfile: "Floral, Sweet",
+        txRef: "KBZ-8821",
+        notes: ""
+      },
+      {
+        id: "ORD-1023",
+        createdAt: Date.now() - 2000,
+        dateStr: "Dec 11, 2026 • 06:40 PM",
+        customerName: "Ko Soe Soe",
+        customerPhone: "09420099887",
+        customerAddress: "Bahan, Yangon",
+        channel: "TikTok",
+        items: [{ productId: "PRF-101", name: "Dior Sauvage EDP (10ml Decant)", price: 28000, qty: 1 }],
+        subtotal: 28000,
+        deliveryFee: 3000,
+        grandTotal: 31000,
+        paymentMethod: "Cash on Delivery (COD)",
+        status: "Pending",
+        scentProfile: "Fresh, Spicy",
+        txRef: "",
+        notes: ""
+      }
+    ];
+
+    let shopName = "Aroma Hub";
+    let products = [];
+    let orders = [];
+    let recycleBin = [];
+
+    let currentView = "dashboard";
+    let filterChannel = "ALL";
+    let filterStatus = "ALL";
+    let filterCrm = "ALL";
+
+    let editingOrderId = null;
+    let modalChannel = "TikTok";
+    let modalPayMethod = "Cash on Delivery (COD)";
+    let modalPayStatus = "Pending";
+    let modalScentSet = new Set();
+    let modalOrderItems = [];
+    let matchedRepeatCustomer = null;
+    let currentReceiptOrder = null;
+    let pendingDeleteType = null;
+    let pendingDeleteId = null;
+    let toastTimer = null;
+
+    // ========================================================
+    // FIRESTORE COLLECTION HELPERS (STRICT PATHS)
+    // ========================================================
+    function userCol(colName) {
+      return collection(db, "artifacts", appId, "users", currentUserId, colName);
+    }
+
+    function userDoc(colName, docId) {
+      return doc(db, "artifacts", appId, "users", currentUserId, colName, docId);
+    }
+
+    function setSyncIndicator(state, label) {
+      const dot = document.getElementById("syncStatusDot");
+      const text = document.getElementById("syncStatusText");
+      const modalLabel = document.getElementById("cloudConnectionLabel");
+      if (dot) {
+        dot.className = `w-1.5 h-1.5 rounded-full ${
+          state === "online" ? "bg-emerald-500" : state === "error" ? "bg-red-500" : "bg-amber-400"
+        }`;
+      }
+      if (text) text.textContent = label;
+      if (modalLabel) {
+        modalLabel.textContent = label;
+        modalLabel.className = `font-bold ${
+          state === "online" ? "text-emerald-600 dark:text-emerald-400" : state === "error" ? "text-red-500" : "text-amber-500"
+        }`;
+      }
+    }
+
+    async function seedInitialDataIfEmpty() {
+      if (!currentUser || !currentUserId) return;
+      try {
+        const batch = writeBatch(db);
+        DEFAULT_PRODUCTS.forEach(p => {
+          batch.set(userDoc("products", p.id), p);
+        });
+        DEFAULT_ORDERS.forEach(o => {
+          batch.set(userDoc("orders", o.id), o);
+        });
+        batch.set(userDoc("settings", "profile"), { shopName: "Aroma Hub", initialized: true });
+        await batch.commit();
+      } catch (err) {
+        console.error("Seed error:", err);
+      }
+    }
+
+    function startFirestoreListeners() {
+      unsubscribers.forEach(u => u());
+      unsubscribers = [];
+      if (!currentUser || !currentUserId) return;
+
+      let settingsChecked = false;
+      let productsLoaded = false;
+
+      // 1. Settings listener
+      const unsubSettings = onSnapshot(
+        userDoc("settings", "profile"),
+        async (snap) => {
+          if (snap.exists()) {
+            const data = snap.data();
+            if (data.shopName) {
+              shopName = data.shopName;
+              const sb = document.getElementById("sidebarShopName");
+              const mb = document.getElementById("mobileShopName");
+              if (sb) sb.value = shopName;
+              if (mb) mb.value = shopName;
+            }
+          } else if (!settingsChecked) {
+            settingsChecked = true;
+            await seedInitialDataIfEmpty();
+          }
+          setSyncIndicator("online", "Cloud Synced");
+        },
+        (err) => {
+          console.error("Settings snapshot error:", err);
+          setSyncIndicator("error", "Sync Error");
+        }
+      );
+
+      // 2. Products listener
+      const unsubProducts = onSnapshot(
+        userCol("products"),
+        (snap) => {
+          productsLoaded = true;
+          const list = [];
+          snap.forEach(d => list.push({ id: d.id, ...d.data() }));
+          list.sort((a, b) => String(a.id).localeCompare(String(b.id)));
+          products = list;
+          if (currentView === "stock") renderStockControl();
+          if (currentView === "products") renderProductsCatalog();
+        },
+        (err) => {
+          console.error("Products snapshot error:", err);
+        }
+      );
+
+      // 3. Orders listener
+      const unsubOrders = onSnapshot(
+        userCol("orders"),
+        (snap) => {
+          const list = [];
+          snap.forEach(d => list.push({ id: d.id, ...d.data() }));
+          list.sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
+          orders = list;
+          updateBadges();
+          if (currentView === "dashboard") renderDashboard();
+          if (currentView === "orders") renderOrdersList();
+          if (currentView === "customers") renderCustomersCRM();
+          if (currentView === "reports") renderReports();
+        },
+        (err) => {
+          console.error("Orders snapshot error:", err);
+        }
+      );
+
+      // 4. Recycle Bin listener
+      const unsubRecycle = onSnapshot(
+        userCol("recycleBin"),
+        (snap) => {
+          const list = [];
+          snap.forEach(d => list.push({ id: d.id, ...d.data() }));
+          list.sort((a, b) => Number(b.deletedAt || 0) - Number(a.deletedAt || 0));
+          recycleBin = list;
+          updateBadges();
+          if (currentView === "recycle") renderRecycleBin();
+        },
+        (err) => {
+          console.error("Recycle snapshot error:", err);
+        }
+      );
+
+      unsubscribers.push(unsubSettings, unsubProducts, unsubOrders, unsubRecycle);
+    }
+
+    async function initFirebaseAuth() {
+      setSyncIndicator("connecting", "Connecting...");
+      onAuthStateChanged(auth, (user) => {
+        if (user) {
+          currentUser = user;
+          currentUserId = user.uid;
+          const uidEl = document.getElementById("cloudUserIdDisplay");
+          if (uidEl) uidEl.textContent = `User ID: ${currentUserId}`;
+          startFirestoreListeners();
+        }
+      });
+
+      try {
+        if (typeof __initial_auth_token !== "undefined" && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+      } catch (err) {
+        console.error("Firebase Auth error:", err);
+        setSyncIndicator("error", "Auth Failed");
+      }
+    }
+
+    // ========================================================
+    // UI HELPERS & NAVIGATION
+    // ========================================================
+    function updateBadges() {
+      const ob = document.getElementById("sidebarOrderBadge");
+      const rb = document.getElementById("sidebarRecycleBadge");
+      const rh = document.getElementById("recycleHeaderBadge");
+      if (ob) ob.textContent = orders.length;
+      if (rb) rb.textContent = recycleBin.length;
+      if (rh) rh.textContent = `${recycleBin.length} Deleted`;
+    }
+
+    function formatKs(num) {
+      return `${Number(num || 0).toLocaleString("en-US")} Ks`;
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function refreshIcons() {
+      if (window.lucide && typeof window.lucide.createIcons === "function") {
+        window.lucide.createIcons();
+      }
+    }
+
+    function showToast(msg) {
+      const banner = document.getElementById("toastBanner");
+      const text = document.getElementById("toastText");
+      if (!banner || !text) return;
+      text.textContent = msg;
+      banner.classList.remove("opacity-0");
+      banner.classList.add("opacity-100");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        banner.classList.remove("opacity-100");
+        banner.classList.add("opacity-0");
+      }, 2200);
+    }
+
+    function initTheme() {
+      const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+      isDarkTheme = prefersDark;
+      applyThemeClass();
+    }
+
+    function applyThemeClass() {
+      document.documentElement.classList.toggle("dark", isDarkTheme);
+      document.documentElement.classList.toggle("light", !isDarkTheme);
+      const sun = document.getElementById("themeIconSun");
+      const moon = document.getElementById("themeIconMoon");
+      if (sun) sun.classList.toggle("hidden", !isDarkTheme);
+      if (moon) moon.classList.toggle("hidden", isDarkTheme);
+    }
+
+    function toggleTheme() {
+      isDarkTheme = !isDarkTheme;
+      applyThemeClass();
+      refreshIcons();
+    }
+
+    async function updateShopName(val) {
+      const clean = (val || "").trim() || "Aroma Hub";
+      shopName = clean;
+      const sb = document.getElementById("sidebarShopName");
+      const mb = document.getElementById("mobileShopName");
+      if (sb) sb.value = clean;
+      if (mb) mb.value = clean;
+      if (!currentUser) return;
+      try {
+        await setDoc(userDoc("settings", "profile"), { shopName: clean, initialized: true }, { merge: true });
+        showToast("ဆိုင်နာမည် Cloud သို့ သိမ်းဆည်းပြီးပါပြီ");
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    function switchView(viewName) {
+      currentView = viewName;
+      const views = ["dashboard", "orders", "stock", "products", "customers", "recycle", "reports"];
+      const titles = {
+        dashboard: "Dashboard",
+        orders: "Orders Directory",
+        stock: "Stock Control",
+        products: "Perfumes Catalog",
+        customers: "Customers & Scents",
+        recycle: "Recycle Bin",
+        reports: "Sales Reports"
+      };
+
+      views.forEach(v => {
+        const el = document.getElementById(`view-${v}`);
+        if (el) el.classList.toggle("hidden", v !== viewName);
+
+        const navBtn = document.getElementById(`nav-${v}`);
+        if (navBtn) {
+          const active = v === viewName;
+          navBtn.className = `nav-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-[13px] font-semibold transition-all ${
+            active
+              ? "bg-zinc-900 dark:bg-white text-white dark:text-zinc-900"
+              : "text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800/70"
+          }`;
+        }
+
+        const mnavBtn = document.getElementById(`mnav-${v}`);
+        if (mnavBtn) {
+          const active = v === viewName;
+          mnavBtn.className = `mnav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-[10px] font-semibold transition-all ${
+            active
+              ? "bg-zinc-900 dark:bg-white text-white dark:text-zinc-900"
+              : "text-zinc-500 dark:text-zinc-400"
+          }`;
+        }
+      });
+
+      const titleEl = document.getElementById("pageTitle");
+      if (titleEl) titleEl.textContent = titles[viewName] || "Aroma Hub";
+
+      if (viewName === "dashboard") renderDashboard();
+      if (viewName === "orders") renderOrdersList();
+      if (viewName === "stock") renderStockControl();
+      if (viewName === "products") renderProductsCatalog();
+      if (viewName === "customers") renderCustomersCRM();
+      if (viewName === "recycle") renderRecycleBin();
+      if (viewName === "reports") renderReports();
+      refreshIcons();
+    }
+
+    // ========================================================
+    // CUSTOMERS & SCENTS (CLEAN DIRECTORY)
+    // ========================================================
+    function setCrmFilter(mode) {
+      filterCrm = mode;
+      renderCustomersCRM();
+    }
+
+    function toggleCustomerOrders(idx) {
+      const el = document.getElementById(`crm-orders-${idx}`);
+      const icon = document.getElementById(`crm-chev-${idx}`);
+      if (!el) return;
+      const isHidden = el.classList.toggle("hidden");
+      if (icon) icon.style.transform = isHidden ? "rotate(0deg)" : "rotate(180deg)";
+    }
+
+    function renderCustomersCRM() {
+      document.querySelectorAll(".crm-pill").forEach(btn => {
+        const active = btn.dataset.crm === filterCrm;
+        btn.className = `crm-pill px-3 py-1.5 rounded-xl text-[11px] font-semibold transition-all ${
+          active ? "bg-zinc-900 dark:bg-white text-white dark:text-zinc-900" : "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300"
+        }`;
+      });
+
+      const map = new Map();
+      orders.filter(o => o.status !== "Cancelled / Return").forEach(o => {
+        const key = (o.customerPhone || o.customerName || "unknown").trim();
+        if (!map.has(key)) {
+          map.set(key, {
+            name: o.customerName || "Customer",
+            phone: o.customerPhone || "-",
+            address: o.customerAddress || "-",
+            count: 0,
+            spent: 0,
+            orderHistory: [],
+            scents: new Set()
+          });
+        }
+        const rec = map.get(key);
+        rec.count += 1;
+        rec.spent += Number(o.grandTotal || 0);
+        if (o.customerName) rec.name = o.customerName;
+        if (o.customerAddress) rec.address = o.customerAddress;
+        rec.orderHistory.push(o);
+        (o.scentProfile || "").split(",").map(s => s.trim()).filter(Boolean).forEach(s => rec.scents.add(s));
+      });
+
+      const allCustomers = Array.from(map.values()).sort((a, b) => b.spent - a.spent);
+      const repeatCount = allCustomers.filter(c => c.count > 1).length;
+
+      document.getElementById("crmTotalCustomers").textContent = allCustomers.length;
+      document.getElementById("crmRepeatCustomers").textContent = repeatCount;
+
+      const q = (document.getElementById("customerSearchInput")?.value || "").toLowerCase().trim();
+      const filtered = allCustomers.filter(c => {
+        if (filterCrm === "REPEAT" && c.count <= 1) return false;
+        if (!q) return true;
+        const itemsText = c.orderHistory.flatMap(o => (o.items || []).map(i => i.name)).join(" ");
+        const hay = `${c.name} ${c.phone} ${c.address} ${itemsText} ${Array.from(c.scents).join(" ")}`.toLowerCase();
+        return hay.includes(q);
+      });
+
+      const box = document.getElementById("customersCrmList");
+      if (filtered.length === 0) {
+        box.innerHTML = `<div class="liquid-panel rounded-2xl p-6 text-center text-[12px] text-zinc-400">ဖောက်သည် မှတ်တမ်း မရှိသေးပါ</div>`;
+        return;
+      }
+
+      box.innerHTML = filtered.map((c, idx) => {
+        const scentTags = Array.from(c.scents);
+        const recentOrder = c.orderHistory[0];
+        const extraOrders = c.orderHistory.slice(1);
+
+        const renderOrderMiniRow = (o) => `
+          <div class="flex items-center justify-between gap-2 py-2 px-2.5 rounded-xl bg-zinc-100/80 dark:bg-zinc-800/60 text-[11px]">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="font-mono font-bold text-zinc-500">${escapeHtml(o.id)}</span>
+                <span class="text-zinc-400">• ${escapeHtml((o.dateStr || "").split("•")[0].trim())}</span>
+              </div>
+              <div class="font-medium text-zinc-800 dark:text-zinc-200 truncate mt-0.5">
+                ${escapeHtml((o.items || []).map(i => `${i.name} ×${i.qty}`).join(", "))}
+              </div>
+            </div>
+            <div class="text-right shrink-0">
+              <div class="font-bold text-zinc-900 dark:text-white">${formatKs(o.grandTotal)}</div>
+              <span class="inline-block mt-0.5 px-1.5 py-0.5 rounded-md text-[10px] font-semibold ${statusBadgeClass(o.status)}">${escapeHtml(o.status)}</span>
+            </div>
+          </div>
+        `;
+
+        return `
+          <div class="liquid-panel rounded-2xl p-4 space-y-3">
+            <div class="flex items-start justify-between gap-3">
+              <div class="min-w-0">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="font-bold text-[14px] text-zinc-900 dark:text-white">${escapeHtml(c.name)}</span>
+                  <span class="text-[12px] text-zinc-500">${escapeHtml(c.phone)}</span>
+                  ${c.count > 1 ? `<span class="px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">Repeat ×${c.count}</span>` : ""}
+                </div>
+                <div class="text-[11px] text-zinc-500 truncate mt-0.5">${escapeHtml(c.address)}</div>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="font-bold text-[14px] text-zinc-900 dark:text-white">${formatKs(c.spent)}</div>
+                <div class="text-[10px] text-zinc-400">Total (${c.count} ${c.count > 1 ? "Orders" : "Order"})</div>
+              </div>
+            </div>
+
+            ${scentTags.length > 0 ? `
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="text-[10px] font-semibold text-zinc-400">Scents:</span>
+                ${scentTags.map(s => `<span class="px-2 py-0.5 rounded-md bg-zinc-100 dark:bg-zinc-800 text-[10px] font-semibold text-zinc-600 dark:text-zinc-300">${escapeHtml(s)}</span>`).join("")}
+              </div>
+            ` : ""}
+
+            <div class="space-y-1.5 pt-1 border-t border-zinc-200/60 dark:border-zinc-800/70">
+              ${recentOrder ? renderOrderMiniRow(recentOrder) : ""}
+
+              ${extraOrders.length > 0 ? `
+                <div id="crm-orders-${idx}" class="hidden space-y-1.5">
+                  ${extraOrders.map(o => renderOrderMiniRow(o)).join("")}
+                </div>
+                <button type="button" onclick="toggleCustomerOrders(${idx})"
+                  class="w-full pt-1 flex items-center justify-center gap-1 text-[11px] font-semibold text-zinc-500 hover:text-zinc-900 dark:hover:text-white">
+                  <span>အရင် Order များ (${extraOrders.length}) ကြည့်ရန်</span>
+                  <i data-lucide="chevron-down" id="crm-chev-${idx}" class="w-3.5 h-3.5 transition-transform"></i>
+                </button>
+              ` : ""}
+            </div>
+          </div>
+        `;
+      }).join("");
+      refreshIcons();
+    }
+
+    // ========================================================
+    // DASHBOARD RENDER
+    // ========================================================
+    function renderDashboard() {
+      const validOrders = orders.filter(o => o.status !== "Cancelled / Return");
+      const pendingCount = orders.filter(o => o.status === "Pending").length;
+      const paidCount = orders.filter(o => o.status === "Paid").length;
+      const totalRev = validOrders.reduce((sum, o) => sum + Number(o.grandTotal || 0), 0);
+
+      document.getElementById("kpiTotalOrders").textContent = orders.length;
+      document.getElementById("kpiPendingOrders").textContent = pendingCount;
+      document.getElementById("kpiPaidOrders").textContent = paidCount;
+      document.getElementById("kpiRevenue").textContent = formatKs(totalRev);
+
+      const recentBox = document.getElementById("dashboardRecentOrders");
+      if (orders.length === 0) {
+        recentBox.innerHTML = `<div class="p-6 text-center text-[12px] text-zinc-400">Order မရှိသေးပါ</div>`;
+      } else {
+        recentBox.innerHTML = orders.slice(0, 5).map(o => `
+          <div class="px-4 py-3 flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <div class="flex items-center gap-2">
+                <span class="font-mono text-[11px] font-bold text-zinc-500">${escapeHtml(o.id)}</span>
+                <span class="font-semibold text-[13px] truncate">${escapeHtml(o.customerName)}</span>
+              </div>
+              <div class="text-[11px] text-zinc-500 truncate mt-0.5">${escapeHtml((o.items || []).map(i => `${i.name} ×${i.qty}`).join(", "))}</div>
+            </div>
+            <div class="text-right shrink-0">
+              <div class="font-bold text-[13px]">${formatKs(o.grandTotal)}</div>
+              <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full ${statusBadgeClass(o.status)}">${escapeHtml(o.status)}</span>
+            </div>
+          </div>
+        `).join("");
+      }
+
+      const soldMap = {};
+      validOrders.forEach(o => {
+        (o.items || []).forEach(i => {
+          soldMap[i.name] = (soldMap[i.name] || 0) + Number(i.qty || 1);
+        });
+      });
+      const topList = Object.entries(soldMap).sort((a, b) => b[1] - a[1]).slice(0, 5);
+      const popBox = document.getElementById("dashboardPopularProducts");
+      if (topList.length === 0) {
+        popBox.innerHTML = `<div class="text-[12px] text-zinc-400 text-center py-4">အရောင်းစာရင်း မရှိသေးပါ</div>`;
+      } else {
+        popBox.innerHTML = topList.map(([name, qty]) => `
+          <div class="flex items-center justify-between text-[12px]">
+            <span class="font-medium truncate pr-2">${escapeHtml(name)}</span>
+            <span class="px-2 py-0.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 font-bold text-[11px] shrink-0">${qty} sold</span>
+          </div>
+        `).join("");
+      }
+    }
+
+    function statusBadgeClass(st) {
+      if (st === "Paid") return "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300";
+      if (st === "Cancelled / Return") return "bg-red-50 dark:bg-red-950/60 text-red-600 dark:text-red-400";
+      return "bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300";
+    }
+
+    // ========================================================
+    // ORDERS DIRECTORY
+    // ========================================================
+    function setChannelFilter(ch) {
+      filterChannel = ch;
+      renderOrdersList();
+    }
+
+    function setStatusFilter(st) {
+      filterStatus = st;
+      renderOrdersList();
+    }
+
+    function renderOrdersList() {
+      document.querySelectorAll(".ch-pill").forEach(btn => {
+        const active = btn.dataset.channel === filterChannel;
+        btn.className = `ch-pill px-2.5 py-1 rounded-lg text-[11px] font-semibold shrink-0 transition-all ${
+          active ? "bg-zinc-900 dark:bg-white text-white dark:text-zinc-900" : "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300"
+        }`;
+      });
+      document.querySelectorAll(".st-pill").forEach(btn => {
+        const active = btn.dataset.status === filterStatus;
+        btn.className = `st-pill px-2.5 py-1 rounded-lg text-[11px] font-semibold shrink-0 transition-all ${
+          active ? "bg-zinc-900 dark:bg-white text-white dark:text-zinc-900" : "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300"
+        }`;
+      });
+
+      const q = (document.getElementById("orderSearchInput")?.value || "").toLowerCase().trim();
+      const filtered = orders.filter(o => {
+        if (filterChannel !== "ALL" && o.channel !== filterChannel) return false;
+        if (filterStatus !== "ALL" && o.status !== filterStatus) return false;
+        if (!q) return true;
+        const hay = `${o.id} ${o.customerName} ${o.customerPhone} ${o.customerAddress} ${(o.items || []).map(i => i.name).join(" ")}`.toLowerCase();
+        return hay.includes(q);
+      });
+
+      const box = document.getElementById("ordersListContainer");
+      if (filtered.length === 0) {
+        box.innerHTML = `<div class="liquid-panel rounded-2xl p-8 text-center text-[13px] text-zinc-400">ကိုက်ညီသော Order မရှိပါ</div>`;
+        return;
+      }
+
+      box.innerHTML = filtered.map(o => `
+        <div class="liquid-panel rounded-2xl p-4 space-y-3">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="font-mono text-[11px] font-bold px-2 py-0.5 rounded-md bg-zinc-100 dark:bg-zinc-800">${escapeHtml(o.id)}</span>
+                <span class="text-[11px] font-semibold text-zinc-500">${escapeHtml(o.channel)}</span>
+                <span class="text-[11px] text-zinc-400">• ${escapeHtml(o.dateStr)}</span>
+              </div>
+              <div class="font-bold text-[14px] mt-1">${escapeHtml(o.customerName)} <span class="font-normal text-[12px] text-zinc-500">(${escapeHtml(o.customerPhone)})</span></div>
+              <div class="text-[12px] text-zinc-500">${escapeHtml(o.customerAddress)}</div>
+            </div>
+            <div class="text-right shrink-0">
+              <div class="font-bold text-[14px] text-zinc-900 dark:text-white">${formatKs(o.grandTotal)}</div>
+              <div class="text-[11px] text-zinc-400 mt-0.5">${escapeHtml(o.paymentMethod || "")}</div>
+            </div>
+          </div>
+
+          <div class="p-2.5 rounded-xl bg-zinc-100/80 dark:bg-zinc-800/60 space-y-1 text-[12px]">
+            ${(o.items || []).map(i => `
+              <div class="flex justify-between">
+                <span>${escapeHtml(i.name)} <span class="text-zinc-400">×${i.qty}</span></span>
+                <span class="font-semibold">${formatKs(i.price * i.qty)}</span>
+              </div>
+            `).join("")}
+            ${Number(o.deliveryFee || 0) > 0 ? `<div class="flex justify-between text-zinc-500 text-[11px] pt-1 border-t border-zinc-200/60 dark:border-zinc-700/60"><span>Delivery</span><span>${formatKs(o.deliveryFee)}</span></div>` : ""}
+          </div>
+
+          <div class="flex items-center justify-between gap-2 flex-wrap pt-1">
+            <select onchange="updateOrderStatus('${o.id}', this.value)"
+              class="px-2.5 py-1.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-[11px] font-semibold focus:outline-none">
+              ${["Pending", "Paid", "Delivery Pick Up", "Cancelled / Return"].map(st => `<option value="${st}" ${o.status === st ? "selected" : ""}>${st}</option>`).join("")}
+            </select>
+
+            <div class="flex items-center gap-1.5">
+              <button onclick="openReceiptModal('${o.id}')" class="tap-scale px-2.5 py-1.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-[11px] font-semibold flex items-center gap-1">
+                <i data-lucide="file-text" class="w-3.5 h-3.5"></i> Receipt
+              </button>
+              <button onclick="openEditOrderModal('${o.id}')" class="tap-scale px-2.5 py-1.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-[11px] font-semibold flex items-center gap-1">
+                <i data-lucide="pencil" class="w-3.5 h-3.5"></i> Edit
+              </button>
+              <button onclick="promptDeleteOrder('${o.id}')" class="tap-scale p-1.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-500 hover:text-red-600">
+                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+      `).join("");
+      refreshIcons();
+    }
+
+    async function updateOrderStatus(orderId, newStatus) {
+      if (!currentUser) return;
+      try {
+        await setDoc(userDoc("orders", orderId), { status: newStatus }, { merge: true });
+        showToast(`Status → ${newStatus}`);
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    // ========================================================
+    // STOCK CONTROL (STATUS ONLY — NO QTY)
+    // ========================================================
+    function renderStockControl() {
+      const badge = document.getElementById("stockCountBadge");
+      if (badge) badge.textContent = `${products.length} Items`;
+      const box = document.getElementById("stockControlList");
+      if (products.length === 0) {
+        box.innerHTML = `<div class="sm:col-span-2 liquid-panel rounded-2xl p-6 text-center text-[12px] text-zinc-400">Catalog ထဲတွင် ရေမွေး မရှိသေးပါ</div>`;
+        return;
+      }
+      box.innerHTML = products.map(p => {
+        const available = p.inStock !== false;
+        return `
+          <div class="liquid-panel rounded-2xl p-3.5 flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <div class="font-bold text-[13px] truncate">${escapeHtml(p.name)}</div>
+              <div class="text-[11px] text-zinc-500 mt-0.5">${formatKs(p.sellPrice)}</div>
+            </div>
+            <button onclick="toggleProductAvailability('${p.id}')"
+              class="tap-scale px-3 py-1.5 rounded-xl text-[11px] font-bold shrink-0 ${
+                available
+                  ? "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/60"
+                  : "bg-red-50 dark:bg-red-950/60 text-red-600 dark:text-red-400 border border-red-200/70 dark:border-red-800/60"
+              }">
+              ${available ? "In Stock" : "Out of Stock"}
+            </button>
+          </div>
+        `;
+      }).join("");
+    }
+
+    async function toggleProductAvailability(prodId) {
+      if (!currentUser) return;
+      const p = products.find(item => item.id === prodId);
+      if (!p) return;
+      const nextState = p.inStock === false ? true : false;
+      try {
+        await setDoc(userDoc("products", prodId), { inStock: nextState }, { merge: true });
+        showToast(`${p.name} → ${nextState ? "In Stock" : "Out of Stock"}`);
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    // ========================================================
+    // PERFUMES CATALOG
+    // ========================================================
+    async function handleAddProduct(e) {
+      e.preventDefault();
+      if (!currentUser) return;
+      const codeInput = document.getElementById("prodCodeInput");
+      const nameInput = document.getElementById("prodNameInput");
+      const priceInput = document.getElementById("prodSellInput");
+
+      const name = (nameInput.value || "").trim();
+      const sellPrice = Number(priceInput.value || 0);
+      if (!name) return;
+
+      const id = (codeInput.value || "").trim() || `PRF-${Math.floor(100 + Math.random() * 900)}`;
+      try {
+        await setDoc(userDoc("products", id), { id, name, sellPrice, inStock: true });
+        codeInput.value = "";
+        nameInput.value = "";
+        priceInput.value = "";
+        showToast("ရေမွေး အသစ် Cloud သို့ သိမ်းပြီးပါပြီ");
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    function renderProductsCatalog() {
+      const badge = document.getElementById("catalogCountBadge");
+      if (badge) badge.textContent = `${products.length} Items`;
+      const box = document.getElementById("productsCatalogList");
+      if (products.length === 0) {
+        box.innerHTML = `<div class="p-6 text-center text-[12px] text-zinc-400">Catalog ရှင်းလင်းနေပါသည်</div>`;
+        return;
+      }
+      box.innerHTML = products.map(p => `
+        <div class="px-4 py-3 flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <span class="font-mono text-[10px] font-bold text-zinc-400">${escapeHtml(p.id)}</span>
+              <span class="font-semibold text-[13px] truncate">${escapeHtml(p.name)}</span>
+            </div>
+            <div class="text-[12px] text-zinc-500 mt-0.5">${formatKs(p.sellPrice)}</div>
+          </div>
+          <button onclick="promptDeleteProduct('${p.id}')" class="tap-scale p-2 rounded-xl text-zinc-400 hover:text-red-600">
+            <i data-lucide="trash-2" class="w-4 h-4"></i>
+          </button>
+        </div>
+      `).join("");
+      refreshIcons();
+    }
+
+    // ========================================================
+    // RECYCLE BIN & REPORTS
+    // ========================================================
+    function renderRecycleBin() {
+      updateBadges();
+      const box = document.getElementById("recycleBinList");
+      if (recycleBin.length === 0) {
+        box.innerHTML = `<div class="liquid-panel rounded-2xl p-6 text-center text-[12px] text-zinc-400">Recycle Bin ရှင်းလင်းနေပါသည်</div>`;
+        return;
+      }
+      box.innerHTML = recycleBin.map(o => `
+        <div class="liquid-panel rounded-2xl p-4 flex items-center justify-between gap-3">
+          <div>
+            <div class="font-mono text-[11px] font-bold text-zinc-500">${escapeHtml(o.id)}</div>
+            <div class="font-bold text-[13px]">${escapeHtml(o.customerName)} • ${formatKs(o.grandTotal)}</div>
+          </div>
+          <button onclick="recoverOrder('${o.id}')" class="tap-scale px-3 py-1.5 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-[11px] font-semibold">Recover</button>
+        </div>
+      `).join("");
+    }
+
+    async function recoverOrder(orderId) {
+      if (!currentUser) return;
+      const item = recycleBin.find(o => o.id === orderId);
+      if (!item) return;
+      try {
+        const { deletedAt, ...restored } = item;
+        await setDoc(userDoc("orders", orderId), restored);
+        await deleteDoc(userDoc("recycleBin", orderId));
+        showToast("Order ပြန်လည်ရယူပြီးပါပြီ");
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    function renderReports() {
+      const valid = orders.filter(o => o.status !== "Cancelled / Return");
+      const channels = ["TikTok", "Facebook", "Viber", "Telegram"];
+      document.getElementById("reportChannelBreakdown").innerHTML = channels.map(ch => {
+        const list = valid.filter(o => o.channel === ch);
+        const sum = list.reduce((s, o) => s + Number(o.grandTotal || 0), 0);
+        return `
+          <div class="flex items-center justify-between text-[12px]">
+            <span class="font-semibold">${ch} <span class="text-zinc-400">(${list.length})</span></span>
+            <span class="font-bold">${formatKs(sum)}</span>
+          </div>
+        `;
+      }).join("");
+
+      const statuses = ["Pending", "Paid", "Delivery Pick Up", "Cancelled / Return"];
+      document.getElementById("reportStatusBreakdown").innerHTML = statuses.map(st => {
+        const list = orders.filter(o => o.status === st);
+        const sum = list.reduce((s, o) => s + Number(o.grandTotal || 0), 0);
+        return `
+          <div class="flex items-center justify-between text-[12px]">
+            <span class="font-semibold">${st} <span class="text-zinc-400">(${list.length})</span></span>
+            <span class="font-bold">${formatKs(sum)}</span>
+          </div>
+        `;
+      }).join("");
+    }
+
+    // ========================================================
+    // CREATE / EDIT ORDER MODAL (DROPDOWN PICKER)
+    // ========================================================
+    function setModalChannel(ch) {
+      modalChannel = ch;
+      document.querySelectorAll(".mch-pill").forEach(b => {
+        const active = b.dataset.mch === ch;
+        b.className = `mch-pill px-3 py-1.5 rounded-xl text-[11px] font-semibold border transition-all ${
+          active
+            ? "bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 border-zinc-900 dark:border-white"
+            : "bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700 hover:bg-zinc-200/70"
+        }`;
+      });
+    }
+
+    function setModalPayMethod(pm) {
+      modalPayMethod = pm;
+      document.querySelectorAll(".mpay-pill").forEach(b => {
+        const active = b.dataset.mpay === pm;
+        b.className = `mpay-pill px-3 py-1.5 rounded-xl text-[11px] font-semibold shrink-0 border transition-all ${
+          active
+            ? "bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 border-zinc-900 dark:border-white"
+            : "bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700 hover:bg-zinc-200/70"
+        }`;
+      });
+    }
+
+    function setModalPayStatus(st) {
+      modalPayStatus = st;
+      document.querySelectorAll(".mst-pill").forEach(b => {
+        const active = b.dataset.mst === st;
+        b.className = `mst-pill px-3 py-1.5 rounded-xl text-[11px] font-semibold border transition-all ${
+          active
+            ? "bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 border-zinc-900 dark:border-white"
+            : "bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700 hover:bg-zinc-200/70"
+        }`;
+      });
+    }
+
+    function setModalScentSelection(arr) {
+      modalScentSet = new Set(arr || []);
+      document.querySelectorAll(".scent-pill").forEach(b => {
+        const active = modalScentSet.has(b.dataset.scent);
+        b.className = `scent-pill px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-all ${
+          active
+            ? "bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 border-zinc-900 dark:border-white"
+            : "bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700"
+        }`;
+      });
+    }
+
+    function toggleModalScent(scent) {
+      if (modalScentSet.has(scent)) modalScentSet.delete(scent);
+      else modalScentSet.add(scent);
+      setModalScentSelection(Array.from(modalScentSet));
+    }
+
+    function toggleOrderOptionalFields() {
+      const box = document.getElementById("orderOptionalFields");
+      const chev = document.getElementById("optionalFieldsChevron");
+      const hidden = box.classList.toggle("hidden");
+      chev.style.transform = hidden ? "rotate(0deg)" : "rotate(180deg)";
+    }
+
+    function setQuickDeliv(amount) {
+      document.getElementById("ordDelivFee").value = String(amount);
+      recalcOrderTotals();
+    }
+
+    function handlePhoneLookup(phoneVal) {
+      const clean = (phoneVal || "").trim();
+      const banner = document.getElementById("repeatCustomerBanner");
+      if (clean.length < 6) {
+        banner.classList.add("hidden");
+        matchedRepeatCustomer = null;
+        return;
+      }
+      const prev = orders.filter(o => (o.customerPhone || "").includes(clean));
+      if (prev.length > 0) {
+        matchedRepeatCustomer = prev[0];
+        document.getElementById("repeatCustTitle").textContent = `Repeat Customer (${prev.length} Orders)`;
+        document.getElementById("repeatCustMeta").textContent = `${prev[0].customerName} • ${prev[0].customerAddress}`;
+        banner.classList.remove("hidden");
+      } else {
+        banner.classList.add("hidden");
+        matchedRepeatCustomer = null;
+      }
+    }
+
+    function applyRepeatCustomerData() {
+      if (!matchedRepeatCustomer) return;
+      document.getElementById("ordCustName").value = matchedRepeatCustomer.customerName || "";
+      document.getElementById("ordCustAddress").value = matchedRepeatCustomer.customerAddress || "";
+      const scents = (matchedRepeatCustomer.scentProfile || "").split(",").map(s => s.trim()).filter(Boolean);
+      setModalScentSelection(scents);
+      document.getElementById("repeatCustomerBanner").classList.add("hidden");
+      showToast("Customer အချက်အလက် ဖြည့်ပြီးပါပြီ");
+    }
+
+    function openCreateOrderModal(prefillCustomer = null) {
+      editingOrderId = null;
+      document.getElementById("orderModalTitle").textContent = "Create New Order";
+      document.getElementById("orderModalSubtitle").textContent = "Customer နဲ့ ရေမွေး အချက်အလက် ဖြည့်ပါ";
+      document.getElementById("saveOrderSubmitBtn").textContent = "Save Order";
+
+      document.getElementById("ordCustName").value = prefillCustomer ? prefillCustomer.name : "";
+      document.getElementById("ordCustPhone").value = prefillCustomer ? prefillCustomer.phone : "";
+      document.getElementById("ordCustAddress").value = prefillCustomer ? prefillCustomer.address : "";
+      document.getElementById("ordDelivFee").value = "0";
+      document.getElementById("ordTxRef").value = "";
+      document.getElementById("ordNotes").value = "";
+      document.getElementById("repeatCustomerBanner").classList.add("hidden");
+      document.getElementById("orderItemWarning").classList.add("hidden");
+
+      document.getElementById("orderOptionalFields").classList.add("hidden");
+      document.getElementById("optionalFieldsChevron").style.transform = "rotate(0deg)";
+
+      setModalChannel("TikTok");
+      setModalPayMethod("Cash on Delivery (COD)");
+      setModalPayStatus("Pending");
+      setModalScentSelection(prefillCustomer && prefillCustomer.scents ? Array.from(prefillCustomer.scents) : []);
+
+      modalOrderItems = [{ productId: "", name: "", price: 0, qty: 1 }];
+      renderModalOrderItems();
+      recalcOrderTotals();
+
+      const modal = document.getElementById("createOrderModal");
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+      refreshIcons();
+    }
+
+    function openEditOrderModal(orderId) {
+      const ord = orders.find(o => o.id === orderId);
+      if (!ord) return;
+
+      editingOrderId = ord.id;
+      document.getElementById("orderModalTitle").textContent = `Edit Order • ${ord.id}`;
+      document.getElementById("orderModalSubtitle").textContent = "Order အချက်အလက်များကို ပြန်လည်ပြင်ဆင်နိုင်ပါသည်";
+      document.getElementById("saveOrderSubmitBtn").textContent = "Update Order";
+
+      document.getElementById("ordCustName").value = ord.customerName || "";
+      document.getElementById("ordCustPhone").value = ord.customerPhone || "";
+      document.getElementById("ordCustAddress").value = ord.customerAddress || "";
+      document.getElementById("ordDelivFee").value = String(ord.deliveryFee || 0);
+      document.getElementById("ordTxRef").value = ord.txRef || "";
+      document.getElementById("ordNotes").value = ord.notes || "";
+      document.getElementById("repeatCustomerBanner").classList.add("hidden");
+      document.getElementById("orderItemWarning").classList.add("hidden");
+
+      const hasOptional = Boolean(ord.scentProfile || ord.txRef || ord.notes);
+      document.getElementById("orderOptionalFields").classList.toggle("hidden", !hasOptional);
+      document.getElementById("optionalFieldsChevron").style.transform = hasOptional ? "rotate(180deg)" : "rotate(0deg)";
+
+      setModalChannel(ord.channel || "TikTok");
+      setModalPayMethod(ord.paymentMethod || "Cash on Delivery (COD)");
+      setModalPayStatus(ord.status || "Pending");
+      const parsedScents = (ord.scentProfile || "").split(",").map(s => s.trim()).filter(Boolean);
+      setModalScentSelection(parsedScents);
+
+      modalOrderItems = (ord.items || []).map(i => ({ ...i }));
+      if (modalOrderItems.length === 0) {
+        modalOrderItems = [{ productId: "", name: "", price: 0, qty: 1 }];
+      }
+      renderModalOrderItems();
+      recalcOrderTotals();
+
+      const modal = document.getElementById("createOrderModal");
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+      refreshIcons();
+    }
+
+    function closeCreateOrderModal() {
+      const modal = document.getElementById("createOrderModal");
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+    }
+
+    function addOrderItemRow() {
+      modalOrderItems.push({ productId: "", name: "", price: 0, qty: 1 });
+      renderModalOrderItems();
+      recalcOrderTotals();
+    }
+
+    function removeOrderItemRow(idx) {
+      if (modalOrderItems.length <= 1) {
+        modalOrderItems = [{ productId: "", name: "", price: 0, qty: 1 }];
+      } else {
+        modalOrderItems.splice(idx, 1);
+      }
+      renderModalOrderItems();
+      recalcOrderTotals();
+    }
+
+    function onSelectOrderItemProduct(idx, prodId) {
+      if (!prodId) {
+        modalOrderItems[idx] = { productId: "", name: "", price: 0, qty: modalOrderItems[idx].qty || 1 };
+        renderModalOrderItems();
+        recalcOrderTotals();
+        return;
+      }
+      const p = products.find(item => item.id === prodId);
+      if (!p) return;
+      if (p.inStock === false) {
+        const warn = document.getElementById("orderItemWarning");
+        warn.textContent = `${p.name} သည် Out of Stock ဖြစ်နေပါသည်`;
+        warn.classList.remove("hidden");
+        return;
+      }
+      document.getElementById("orderItemWarning").classList.add("hidden");
+      modalOrderItems[idx] = {
+        productId: p.id,
+        name: p.name,
+        price: Number(p.sellPrice || 0),
+        qty: modalOrderItems[idx].qty || 1
+      };
+      renderModalOrderItems();
+      recalcOrderTotals();
+    }
+
+    function stepModalItemQty(idx, delta) {
+      const next = (modalOrderItems[idx].qty || 1) + delta;
+      if (next < 1) return;
+      modalOrderItems[idx].qty = next;
+      renderModalOrderItems();
+      recalcOrderTotals();
+    }
+
+    function renderModalOrderItems() {
+      const box = document.getElementById("modalOrderItemsList");
+      box.innerHTML = modalOrderItems.map((item, idx) => `
+        <div class="p-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-700 space-y-2">
+          <div class="flex items-center gap-2">
+            <select onchange="onSelectOrderItemProduct(${idx}, this.value)"
+              class="flex-1 px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-white text-[12px] font-semibold focus:border-zinc-900 focus:outline-none">
+              <option value="">-- ရေမွေး ရွေးချယ်ပါ (Select Perfume) --</option>
+              ${products.map(p => {
+                const out = p.inStock === false;
+                return `<option value="${escapeHtml(p.id)}" ${item.productId === p.id ? "selected" : ""} ${out ? "disabled" : ""}>
+                  ${escapeHtml(p.name)} — ${formatKs(p.sellPrice)} ${out ? "[Out of Stock]" : ""}
+                </option>`;
+              }).join("")}
+            </select>
+            <button type="button" onclick="removeOrderItemRow(${idx})" class="tap-scale p-2 rounded-xl text-zinc-500 hover:text-red-600">
+              <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+          </div>
+          ${item.productId ? `
+            <div class="flex items-center justify-between text-[12px] px-1">
+              <div class="flex items-center gap-2">
+                <button type="button" onclick="stepModalItemQty(${idx}, -1)" class="tap-scale w-7 h-7 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 font-bold text-zinc-900 dark:text-white">−</button>
+                <span class="font-bold w-6 text-center text-zinc-900 dark:text-white">${item.qty}</span>
+                <button type="button" onclick="stepModalItemQty(${idx}, 1)" class="tap-scale w-7 h-7 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 font-bold text-zinc-900 dark:text-white">+</button>
+              </div>
+              <span class="font-bold text-zinc-900 dark:text-white">${formatKs(item.price * item.qty)}</span>
+            </div>
+          ` : ""}
+        </div>
+      `).join("");
+      refreshIcons();
+    }
+
+    function recalcOrderTotals() {
+      const sub = modalOrderItems.reduce((s, i) => s + (i.productId ? Number(i.price || 0) * Number(i.qty || 1) : 0), 0);
+      const deliv = Number(document.getElementById("ordDelivFee").value || 0);
+      document.getElementById("modalSubtotal").textContent = formatKs(sub);
+      document.getElementById("modalDelivery").textContent = formatKs(deliv);
+      document.getElementById("modalGrandTotal").textContent = formatKs(sub + deliv);
+    }
+
+    async function handleSaveOrder(e) {
+      e.preventDefault();
+      if (!currentUser) return;
+      const validItems = modalOrderItems.filter(i => i.productId && i.name);
+      const warn = document.getElementById("orderItemWarning");
+      if (validItems.length === 0) {
+        warn.textContent = "ကျေးဇူးပြု၍ ရေမွေး အနည်းဆုံး (၁) မျိုး ရွေးချယ်ပါ";
+        warn.classList.remove("hidden");
+        return;
+      }
+      warn.classList.add("hidden");
+
+      const subtotal = validItems.reduce((s, i) => s + Number(i.price) * Number(i.qty), 0);
+      const deliveryFee = Number(document.getElementById("ordDelivFee").value || 0);
+      const grandTotal = subtotal + deliveryFee;
+
+      const payload = {
+        customerName: document.getElementById("ordCustName").value.trim(),
+        customerPhone: document.getElementById("ordCustPhone").value.trim(),
+        customerAddress: document.getElementById("ordCustAddress").value.trim(),
+        channel: modalChannel,
+        items: validItems,
+        subtotal,
+        deliveryFee,
+        grandTotal,
+        paymentMethod: modalPayMethod,
+        status: modalPayStatus,
+        scentProfile: Array.from(modalScentSet).join(", "),
+        txRef: document.getElementById("ordTxRef").value.trim(),
+        notes: document.getElementById("ordNotes").value.trim()
+      };
+
+      try {
+        let savedOrder;
+        if (editingOrderId) {
+          const existing = orders.find(o => o.id === editingOrderId) || {};
+          savedOrder = { ...existing, ...payload, id: editingOrderId };
+          await setDoc(userDoc("orders", editingOrderId), savedOrder, { merge: true });
+          showToast("Order ပြင်ဆင်ပြီးပါပြီ");
+        } else {
+          const now = new Date();
+          const dateStr = now.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) +
+            " • " + now.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
+          const newId = `ORD-${Math.floor(1000 + Math.random() * 9000)}`;
+          savedOrder = {
+            id: newId,
+            createdAt: Date.now(),
+            dateStr,
+            ...payload
+          };
+          await setDoc(userDoc("orders", newId), savedOrder);
+          showToast("Order အသစ် Cloud သို့ သိမ်းဆည်းပြီးပါပြီ");
+        }
+
+        closeCreateOrderModal();
+        if (savedOrder) openReceiptModalData(savedOrder);
+      } catch (err) {
+        console.error("Save order error:", err);
+        showToast("သိမ်းဆည်းရာတွင် အမှားရှိနေပါသည်");
+      }
+    }
+
+    // ========================================================
+    // RECEIPT / INVOICE PREVIEW, COPY & PRINT
+    // ========================================================
+    function openReceiptModal(orderId) {
+      const ord = orders.find(o => o.id === orderId);
+      if (!ord) return;
+      openReceiptModalData(ord);
+    }
+
+    function openReceiptModalData(ord) {
+      currentReceiptOrder = ord;
+      document.getElementById("rcpShopName").textContent = shopName || "Aroma Hub";
+      document.getElementById("rcpOrderId").textContent = ord.id;
+      document.getElementById("rcpDate").textContent = ord.dateStr || "";
+      document.getElementById("rcpCustName").textContent = ord.customerName || "-";
+      document.getElementById("rcpCustPhone").textContent = ord.customerPhone || "-";
+      document.getElementById("rcpCustAddress").textContent = ord.customerAddress || "-";
+
+      document.getElementById("rcpItemsList").innerHTML = (ord.items || []).map(i => `
+        <div class="py-2 flex items-center justify-between gap-2">
+          <div>
+            <div class="font-semibold text-zinc-900 dark:text-white">${escapeHtml(i.name)}</div>
+            <div class="text-[11px] text-zinc-400">${formatKs(i.price)} × ${i.qty}</div>
+          </div>
+          <div class="font-bold text-zinc-900 dark:text-white">${formatKs(i.price * i.qty)}</div>
+        </div>
+      `).join("");
+
+      document.getElementById("rcpSubtotal").textContent = formatKs(ord.subtotal || 0);
+      document.getElementById("rcpDeliv").textContent = formatKs(ord.deliveryFee || 0);
+      document.getElementById("rcpTotal").textContent = formatKs(ord.grandTotal || 0);
+      document.getElementById("rcpPayMethod").textContent = ord.paymentMethod || "-";
+      document.getElementById("rcpStatusBadge").textContent = ord.status || "Pending";
+
+      const modal = document.getElementById("receiptModal");
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+      refreshIcons();
+    }
+
+    function closeReceiptModal() {
+      const modal = document.getElementById("receiptModal");
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+    }
+
+    function copyReceiptText() {
+      if (!currentReceiptOrder) return;
+      const ord = currentReceiptOrder;
+      const itemLines = (ord.items || []).map(i => `• ${i.name} × ${i.qty} = ${formatKs(i.price * i.qty)}`).join("\n");
+      const text = [
+        `🧾 ${shopName || "Aroma Hub"} — Receipt`,
+        `Order ID: ${ord.id}`,
+        `Date: ${ord.dateStr}`,
+        `------------------------`,
+        `Customer: ${ord.customerName}`,
+        `Phone: ${ord.customerPhone}`,
+        `Address: ${ord.customerAddress}`,
+        `------------------------`,
+        itemLines,
+        `------------------------`,
+        `Subtotal: ${formatKs(ord.subtotal || 0)}`,
+        `Delivery: ${formatKs(ord.deliveryFee || 0)}`,
+        `Grand Total: ${formatKs(ord.grandTotal || 0)}`,
+        `Payment: ${ord.paymentMethod} (${ord.status})`
+      ].join("\n");
+
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand("copy");
+        const btn = document.getElementById("copyReceiptBtn");
+        btn.innerHTML = `<i data-lucide="check" class="w-3.5 h-3.5"></i><span>Copied!</span>`;
+        refreshIcons();
+        setTimeout(() => {
+          btn.innerHTML = `<i data-lucide="copy" class="w-3.5 h-3.5"></i><span>Copy Text</span>`;
+          refreshIcons();
+        }, 1800);
+      } catch (e) {
+        showToast("Copy မရပါ — Screenshot ရိုက်ပို့နိုင်ပါသည်");
+      }
+      document.body.removeChild(ta);
+    }
+
+    function printReceipt() {
+      const printable = document.getElementById("receiptPrintable");
+      if (!printable) return;
+      const win = window.open("", "_blank", "width=420,height=680");
+      if (win) {
+        win.document.write(`
+          <!DOCTYPE html>
+          <html>
+          <head>
+            <meta charset="UTF-8" />
+            <title>Receipt - ${escapeHtml(currentReceiptOrder ? currentReceiptOrder.id : "Invoice")}</title>
+            <script src="https://cdn.tailwindcss.com"><\/script>
+            <style>
+              body { font-family: -apple-system, BlinkMacSystemFont, "Inter", sans-serif; padding: 20px; background: #fff; color: #111; }
+              @media print { body { padding: 0; } }
+            </style>
+          </head>
+          <body>
+            <div style="max-width: 340px; margin: 0 auto;">
+              ${printable.outerHTML}
+            </div>
+            <script>
+              setTimeout(function() { window.focus(); window.print(); }, 350);
+            <\/script>
+          </body>
+          </html>
+        `);
+        win.document.close();
+      } else {
+        window.print();
+      }
+    }
+
+    // ========================================================
+    // DELETE CONFIRMATION & BACKUP / EXPORT
+    // ========================================================
+    function promptDeleteOrder(orderId) {
+      pendingDeleteType = "order";
+      pendingDeleteId = orderId;
+      document.getElementById("confirmDeleteTitle").textContent = "Delete Order?";
+      document.getElementById("confirmDeleteDesc").textContent = `${orderId} ကို Recycle Bin ထဲသို့ ရွှေ့မည်လား?`;
+      openConfirmDeleteModal();
+    }
+
+    function promptDeleteProduct(prodId) {
+      pendingDeleteType = "product";
+      pendingDeleteId = prodId;
+      document.getElementById("confirmDeleteTitle").textContent = "Delete Perfume?";
+      document.getElementById("confirmDeleteDesc").textContent = "ဤရေမွေးကို Catalog ထဲမှ ဖျက်မည်လား?";
+      openConfirmDeleteModal();
+    }
+
+    function promptClearAllOrders() {
+      closeSyncModal();
+      pendingDeleteType = "clearAllOrders";
+      pendingDeleteId = null;
+      document.getElementById("confirmDeleteTitle").textContent = "Clear All Orders?";
+      document.getElementById("confirmDeleteDesc").textContent = "Order စာရင်းအားလုံးကို Cloud မှ ရှင်းလင်းမည်လား?";
+      openConfirmDeleteModal();
+    }
+
+    function openConfirmDeleteModal() {
+      const m = document.getElementById("confirmDeleteModal");
+      m.classList.remove("hidden");
+      m.classList.add("flex");
+      refreshIcons();
+    }
+
+    function closeConfirmDeleteModal() {
+      const m = document.getElementById("confirmDeleteModal");
+      m.classList.add("hidden");
+      m.classList.remove("flex");
+    }
+
+    async function executeConfirmedDelete() {
+      if (!currentUser) return;
+      try {
+        if (pendingDeleteType === "order" && pendingDeleteId) {
+          const target = orders.find(o => o.id === pendingDeleteId);
+          if (target) {
+            await setDoc(userDoc("recycleBin", pendingDeleteId), { ...target, deletedAt: Date.now() });
+            await deleteDoc(userDoc("orders", pendingDeleteId));
+            showToast("Recycle Bin သို့ ရွှေ့ပြီးပါပြီ");
+          }
+        } else if (pendingDeleteType === "product" && pendingDeleteId) {
+          await deleteDoc(userDoc("products", pendingDeleteId));
+          showToast("ရေမွေး ဖျက်ပြီးပါပြီ");
+        } else if (pendingDeleteType === "clearAllOrders") {
+          const batch = writeBatch(db);
+          orders.forEach(o => batch.delete(userDoc("orders", o.id)));
+          recycleBin.forEach(r => batch.delete(userDoc("recycleBin", r.id)));
+          await batch.commit();
+          showToast("Order စာရင်းအားလုံး ရှင်းလင်းပြီးပါပြီ");
+        }
+      } catch (e) {
+        console.error(e);
+      }
+      closeConfirmDeleteModal();
+    }
+
+    function openSyncModal() {
+      const m = document.getElementById("syncModal");
+      m.classList.remove("hidden");
+      m.classList.add("flex");
+      refreshIcons();
+    }
+
+    function closeSyncModal() {
+      const m = document.getElementById("syncModal");
+      m.classList.add("hidden");
+      m.classList.remove("flex");
+    }
+
+    function exportBackupJSON() {
+      const data = { shopName, products, orders, recycleBin, exportedAt: new Date().toISOString() };
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `aroma-hub-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast("Backup JSON ဖိုင် သိမ်းဆည်းပြီးပါပြီ");
+    }
+
+    function importBackupJSON(e) {
+      const file = e.target.files?.[0];
+      if (!file || !currentUser) return;
+      const reader = new FileReader();
+      reader.onload = async function (evt) {
+        try {
+          const parsed = JSON.parse(evt.target.result);
+          const batch = writeBatch(db);
+          if (Array.isArray(parsed.products)) {
+            parsed.products.forEach(p => batch.set(userDoc("products", p.id), p));
+          }
+          if (Array.isArray(parsed.orders)) {
+            parsed.orders.forEach(o => batch.set(userDoc("orders", o.id), o));
+          }
+          if (Array.isArray(parsed.recycleBin)) {
+            parsed.recycleBin.forEach(r => batch.set(userDoc("recycleBin", r.id), r));
+          }
+          if (parsed.shopName) {
+            batch.set(userDoc("settings", "profile"), { shopName: parsed.shopName, initialized: true }, { merge: true });
+          }
+          await batch.commit();
+          closeSyncModal();
+          showToast("Backup Data ကို Cloud သို့ တင်ပြီးပါပြီ");
+        } catch (err) {
+          showToast("Backup ဖိုင် မမှန်ကန်ပါ");
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function exportOrdersCSV() {
+      const headers = ["Order ID", "Date", "Customer", "Phone", "Address", "Channel", "Items", "Subtotal", "Delivery", "Grand Total", "Payment", "Status"];
+      const rows = orders.map(o => [
+        o.id,
+        o.dateStr,
+        o.customerName,
+        o.customerPhone,
+        o.customerAddress,
+        o.channel,
+        (o.items || []).map(i => `${i.name} x${i.qty}`).join("; "),
+        o.subtotal,
+        o.deliveryFee,
+        o.grandTotal,
+        o.paymentMethod,
+        o.status
+      ].map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(","));
+      const csv = "\uFEFF" + [headers.join(","), ...rows].join("\n");
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `aroma-orders-${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast("CSV ဖိုင် ထုတ်ယူပြီးပါပြီ");
+    }
+
+    // Expose handlers to global window for inline onclick attributes
+    Object.assign(window, {
+      toggleTheme,
+      updateShopName,
+      switchView,
+      setChannelFilter,
+      setStatusFilter,
+      updateOrderStatus,
+      toggleProductAvailability,
+      handleAddProduct,
+      setCrmFilter,
+      toggleCustomerOrders,
+      recoverOrder,
+      setModalChannel,
+      setModalPayMethod,
+      setModalPayStatus,
+      toggleModalScent,
+      toggleOrderOptionalFields,
+      setQuickDeliv,
+      handlePhoneLookup,
+      applyRepeatCustomerData,
+      openCreateOrderModal,
+      openEditOrderModal,
+      closeCreateOrderModal,
+      addOrderItemRow,
+      removeOrderItemRow,
+      onSelectOrderItemProduct,
+      stepModalItemQty,
+      recalcOrderTotals,
+      handleSaveOrder,
+      openReceiptModal,
+      closeReceiptModal,
+      copyReceiptText,
+      printReceipt,
+      promptDeleteOrder,
+      promptDeleteProduct,
+      promptClearAllOrders,
+      closeConfirmDeleteModal,
+      executeConfirmedDelete,
+      openSyncModal,
+      closeSyncModal,
+      exportBackupJSON,
+      importBackupJSON,
+      exportOrdersCSV
+    });
+
+    // ========================================================
+    // INIT
+    // ========================================================
+    window.addEventListener("DOMContentLoaded", () => {
+      initTheme();
+      switchView("dashboard");
+      refreshIcons();
+      initFirebaseAuth();
+    });
+  </script>
+</body>
+</html>
