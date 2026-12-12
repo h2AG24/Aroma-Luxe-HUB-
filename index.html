@@ -899,6 +899,16 @@
 
     async function initFirebaseAuth() {
       setSyncIndicator("connecting", "Connecting...");
+      if (!firebaseConfig || !firebaseConfig.apiKey) {
+        setSyncIndicator("online", "Local Ready");
+        const uidEl = document.getElementById("cloudUserIdDisplay");
+        if (uidEl) uidEl.textContent = "Mode: Offline / Preview Ready";
+        if (products.length === 0) {
+          products = DEFAULT_PRODUCTS.map(p => ({ ...p }));
+        }
+        return;
+      }
+
       onAuthStateChanged(auth, (user) => {
         if (user) {
           currentUser = user;
@@ -994,7 +1004,7 @@
       const mb = document.getElementById("mobileShopName");
       if (sb) sb.value = clean;
       if (mb) mb.value = clean;
-      if (!currentUser) return;
+      if (!currentUser || !currentUserId) return;
       try {
         await setDoc(userDoc("settings", "profile"), { shopName: clean, initialized: true }, { merge: true });
         showToast("ဆိုင်နာမည် Cloud သို့ သိမ်းဆည်းပြီးပါပြီ");
@@ -1344,7 +1354,14 @@
     }
 
     async function updateOrderStatus(orderId, newStatus) {
-      if (!currentUser) return;
+      const idx = orders.findIndex(o => o.id === orderId);
+      if (idx !== -1) orders[idx].status = newStatus;
+      if (currentView === "orders") renderOrdersList();
+      if (currentView === "dashboard") renderDashboard();
+      if (!currentUser || !currentUserId) {
+        showToast(`Status → ${newStatus}`);
+        return;
+      }
       try {
         await setDoc(userDoc("orders", orderId), { status: newStatus }, { merge: true });
         showToast(`Status → ${newStatus}`);
@@ -1386,10 +1403,15 @@
     }
 
     async function toggleProductAvailability(prodId) {
-      if (!currentUser) return;
       const p = products.find(item => item.id === prodId);
       if (!p) return;
       const nextState = p.inStock === false ? true : false;
+      p.inStock = nextState;
+      renderStockControl();
+      if (!currentUser || !currentUserId) {
+        showToast(`${p.name} → ${nextState ? "In Stock" : "Out of Stock"}`);
+        return;
+      }
       try {
         await setDoc(userDoc("products", prodId), { inStock: nextState }, { merge: true });
         showToast(`${p.name} → ${nextState ? "In Stock" : "Out of Stock"}`);
@@ -1403,7 +1425,6 @@
     // ========================================================
     async function handleAddProduct(e) {
       e.preventDefault();
-      if (!currentUser) return;
       const codeInput = document.getElementById("prodCodeInput");
       const nameInput = document.getElementById("prodNameInput");
       const priceInput = document.getElementById("prodSellInput");
@@ -1413,11 +1434,19 @@
       if (!name) return;
 
       const id = (codeInput.value || "").trim() || `PRF-${Math.floor(100 + Math.random() * 900)}`;
+      const newProd = { id, name, sellPrice, inStock: true };
+      codeInput.value = "";
+      nameInput.value = "";
+      priceInput.value = "";
+
+      if (!currentUser || !currentUserId) {
+        products.push(newProd);
+        renderProductsCatalog();
+        showToast("ရေမွေး အသစ် သိမ်းပြီးပါပြီ");
+        return;
+      }
       try {
-        await setDoc(userDoc("products", id), { id, name, sellPrice, inStock: true });
-        codeInput.value = "";
-        nameInput.value = "";
-        priceInput.value = "";
+        await setDoc(userDoc("products", id), newProd);
         showToast("ရေမွေး အသစ် Cloud သို့ သိမ်းပြီးပါပြီ");
       } catch (err) {
         console.error(err);
@@ -1471,11 +1500,17 @@
     }
 
     async function recoverOrder(orderId) {
-      if (!currentUser) return;
       const item = recycleBin.find(o => o.id === orderId);
       if (!item) return;
+      const { deletedAt, ...restored } = item;
+      if (!currentUser || !currentUserId) {
+        recycleBin = recycleBin.filter(o => o.id !== orderId);
+        orders.unshift(restored);
+        renderRecycleBin();
+        showToast("Order ပြန်လည်ရယူပြီးပါပြီ");
+        return;
+      }
       try {
-        const { deletedAt, ...restored } = item;
         await setDoc(userDoc("orders", orderId), restored);
         await deleteDoc(userDoc("recycleBin", orderId));
         showToast("Order ပြန်လည်ရယူပြီးပါပြီ");
@@ -1784,7 +1819,6 @@
 
     async function handleSaveOrder(e) {
       e.preventDefault();
-      if (!currentUser) return;
       const validItems = modalOrderItems.filter(i => i.productId && i.name);
       const warn = document.getElementById("orderItemWarning");
       if (validItems.length === 0) {
@@ -1819,7 +1853,12 @@
         if (editingOrderId) {
           const existing = orders.find(o => o.id === editingOrderId) || {};
           savedOrder = { ...existing, ...payload, id: editingOrderId };
-          await setDoc(userDoc("orders", editingOrderId), savedOrder, { merge: true });
+          if (currentUser && currentUserId) {
+            await setDoc(userDoc("orders", editingOrderId), savedOrder, { merge: true });
+          } else {
+            const idx = orders.findIndex(o => o.id === editingOrderId);
+            if (idx !== -1) orders[idx] = savedOrder;
+          }
           showToast("Order ပြင်ဆင်ပြီးပါပြီ");
         } else {
           const now = new Date();
@@ -1832,9 +1871,19 @@
             dateStr,
             ...payload
           };
-          await setDoc(userDoc("orders", newId), savedOrder);
-          showToast("Order အသစ် Cloud သို့ သိမ်းဆည်းပြီးပါပြီ");
+          if (currentUser && currentUserId) {
+            await setDoc(userDoc("orders", newId), savedOrder);
+          } else {
+            orders.unshift(savedOrder);
+          }
+          showToast("Order အသစ် သိမ်းဆည်းပြီးပါပြီ");
         }
+
+        updateBadges();
+        if (currentView === "dashboard") renderDashboard();
+        if (currentView === "orders") renderOrdersList();
+        if (currentView === "customers") renderCustomersCRM();
+        if (currentView === "reports") renderReports();
 
         closeCreateOrderModal();
         if (savedOrder) openReceiptModalData(savedOrder);
@@ -2015,25 +2064,45 @@
     }
 
     async function executeConfirmedDelete() {
-      if (!currentUser) return;
       try {
         if (pendingDeleteType === "order" && pendingDeleteId) {
           const target = orders.find(o => o.id === pendingDeleteId);
           if (target) {
-            await setDoc(userDoc("recycleBin", pendingDeleteId), { ...target, deletedAt: Date.now() });
-            await deleteDoc(userDoc("orders", pendingDeleteId));
+            if (currentUser && currentUserId) {
+              await setDoc(userDoc("recycleBin", pendingDeleteId), { ...target, deletedAt: Date.now() });
+              await deleteDoc(userDoc("orders", pendingDeleteId));
+            } else {
+              recycleBin.unshift({ ...target, deletedAt: Date.now() });
+              orders = orders.filter(o => o.id !== pendingDeleteId);
+            }
             showToast("Recycle Bin သို့ ရွှေ့ပြီးပါပြီ");
           }
         } else if (pendingDeleteType === "product" && pendingDeleteId) {
-          await deleteDoc(userDoc("products", pendingDeleteId));
+          if (currentUser && currentUserId) {
+            await deleteDoc(userDoc("products", pendingDeleteId));
+          } else {
+            products = products.filter(p => p.id !== pendingDeleteId);
+          }
           showToast("ရေမွေး ဖျက်ပြီးပါပြီ");
         } else if (pendingDeleteType === "clearAllOrders") {
-          const batch = writeBatch(db);
-          orders.forEach(o => batch.delete(userDoc("orders", o.id)));
-          recycleBin.forEach(r => batch.delete(userDoc("recycleBin", r.id)));
-          await batch.commit();
-          showToast("Order စာရင်းအားလုံး ရှင်းလင်းပြီးပါပြီ");
+          if (currentUser && currentUserId) {
+            const batch = writeBatch(db);
+            orders.forEach(o => batch.delete(userDoc("orders", o.id)));
+            recycleBin.forEach(r => batch.delete(userDoc("recycleBin", r.id)));
+            await batch.commit();
+          } else {
+            orders = [];
+            recycleBin = [];
+          }
+          showToast("Customer နှင့် Order စာရင်းအားလုံး ရှင်းလင်းပြီးပါပြီ");
         }
+        updateBadges();
+        if (currentView === "dashboard") renderDashboard();
+        if (currentView === "orders") renderOrdersList();
+        if (currentView === "products") renderProductsCatalog();
+        if (currentView === "customers") renderCustomersCRM();
+        if (currentView === "recycle") renderRecycleBin();
+        if (currentView === "reports") renderReports();
       } catch (e) {
         console.error(e);
       }
@@ -2122,11 +2191,13 @@
       showToast("CSV ဖိုင် ထုတ်ယူပြီးပါပြီ");
     }
 
-    // Expose handlers to global window for inline onclick attributes
+    // Expose handlers to global window for inline onclick/oninput attributes
     Object.assign(window, {
       toggleTheme,
       updateShopName,
       switchView,
+      renderOrdersList,
+      renderCustomersCRM,
       setChannelFilter,
       setStatusFilter,
       updateOrderStatus,
