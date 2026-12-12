@@ -708,29 +708,12 @@
     <div id="toastText" class="px-4 py-2 rounded-full bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-[12px] font-semibold shadow-lg"></div>
   </div>
 
-  <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-    import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-    import { getFirestore, doc, setDoc, deleteDoc, onSnapshot, collection, writeBatch } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-
+  <script>
     // ========================================================
-    // FIREBASE INITIALIZATION & STATE
+    // CORE APP STATE & INSTANT INTERACTIVE HANDLERS
     // ========================================================
-    const appId = typeof __app_id !== "undefined" ? __app_id : "default-app-id";
-    let firebaseConfig = {};
-    try {
-      firebaseConfig = typeof __firebase_config !== "undefined" ? JSON.parse(__firebase_config) : {};
-    } catch (e) {
-      console.error("Invalid Firebase config:", e);
-    }
-
-    const app = initializeApp(firebaseConfig);
-    const auth = getAuth(app);
-    const db = getFirestore(app);
-
     let currentUser = null;
     let currentUserId = null;
-    let unsubscribers = [];
     let isDarkTheme = false;
 
     const DEFAULT_PRODUCTS = [
@@ -742,10 +725,8 @@
       { id: "PRF-106", name: "Creed Aventus (10ml Decant)", sellPrice: 45000, inStock: false }
     ];
 
-    const DEFAULT_ORDERS = [];
-
     let shopName = "Aroma Hub";
-    let products = [];
+    let products = DEFAULT_PRODUCTS.map(p => ({ ...p }));
     let orders = [];
     let recycleBin = [];
 
@@ -766,16 +747,17 @@
     let pendingDeleteId = null;
     let toastTimer = null;
 
-    // ========================================================
-    // FIRESTORE COLLECTION HELPERS (STRICT PATHS)
-    // ========================================================
-    function userCol(colName) {
-      return collection(db, "artifacts", appId, "users", currentUserId, colName);
-    }
-
-    function userDoc(colName, docId) {
-      return doc(db, "artifacts", appId, "users", currentUserId, colName, docId);
-    }
+    // Cloud bridge hooks (populated by Firebase module below)
+    window.__cloudBridge = {
+      saveSetting: async () => {},
+      saveProduct: async () => {},
+      deleteProduct: async () => {},
+      saveOrder: async () => {},
+      moveOrderToRecycle: async () => {},
+      recoverOrderFromRecycle: async () => {},
+      clearAllOrdersCloud: async () => {},
+      importBackupCloud: async () => {}
+    };
 
     function setSyncIndicator(state, label) {
       const dot = document.getElementById("syncStatusDot");
@@ -795,145 +777,6 @@
       }
     }
 
-    async function seedInitialDataIfEmpty() {
-      if (!currentUser || !currentUserId) return;
-      try {
-        const batch = writeBatch(db);
-        DEFAULT_PRODUCTS.forEach(p => {
-          batch.set(userDoc("products", p.id), p);
-        });
-        batch.set(userDoc("settings", "profile"), { shopName: "Aroma Hub", initialized: true });
-        await batch.commit();
-      } catch (err) {
-        console.error("Seed error:", err);
-      }
-    }
-
-    function startFirestoreListeners() {
-      unsubscribers.forEach(u => u());
-      unsubscribers = [];
-      if (!currentUser || !currentUserId) return;
-
-      let settingsChecked = false;
-      let productsLoaded = false;
-
-      // 1. Settings listener
-      const unsubSettings = onSnapshot(
-        userDoc("settings", "profile"),
-        async (snap) => {
-          if (snap.exists()) {
-            const data = snap.data();
-            if (data.shopName) {
-              shopName = data.shopName;
-              const sb = document.getElementById("sidebarShopName");
-              const mb = document.getElementById("mobileShopName");
-              if (sb) sb.value = shopName;
-              if (mb) mb.value = shopName;
-            }
-          } else if (!settingsChecked) {
-            settingsChecked = true;
-            await seedInitialDataIfEmpty();
-          }
-          setSyncIndicator("online", "Cloud Synced");
-        },
-        (err) => {
-          console.error("Settings snapshot error:", err);
-          setSyncIndicator("error", "Sync Error");
-        }
-      );
-
-      // 2. Products listener
-      const unsubProducts = onSnapshot(
-        userCol("products"),
-        (snap) => {
-          productsLoaded = true;
-          const list = [];
-          snap.forEach(d => list.push({ id: d.id, ...d.data() }));
-          list.sort((a, b) => String(a.id).localeCompare(String(b.id)));
-          products = list;
-          if (currentView === "stock") renderStockControl();
-          if (currentView === "products") renderProductsCatalog();
-        },
-        (err) => {
-          console.error("Products snapshot error:", err);
-        }
-      );
-
-      // 3. Orders listener
-      const unsubOrders = onSnapshot(
-        userCol("orders"),
-        (snap) => {
-          const list = [];
-          snap.forEach(d => list.push({ id: d.id, ...d.data() }));
-          list.sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
-          orders = list;
-          updateBadges();
-          if (currentView === "dashboard") renderDashboard();
-          if (currentView === "orders") renderOrdersList();
-          if (currentView === "customers") renderCustomersCRM();
-          if (currentView === "reports") renderReports();
-        },
-        (err) => {
-          console.error("Orders snapshot error:", err);
-        }
-      );
-
-      // 4. Recycle Bin listener
-      const unsubRecycle = onSnapshot(
-        userCol("recycleBin"),
-        (snap) => {
-          const list = [];
-          snap.forEach(d => list.push({ id: d.id, ...d.data() }));
-          list.sort((a, b) => Number(b.deletedAt || 0) - Number(a.deletedAt || 0));
-          recycleBin = list;
-          updateBadges();
-          if (currentView === "recycle") renderRecycleBin();
-        },
-        (err) => {
-          console.error("Recycle snapshot error:", err);
-        }
-      );
-
-      unsubscribers.push(unsubSettings, unsubProducts, unsubOrders, unsubRecycle);
-    }
-
-    async function initFirebaseAuth() {
-      setSyncIndicator("connecting", "Connecting...");
-      if (!firebaseConfig || !firebaseConfig.apiKey) {
-        setSyncIndicator("online", "Local Ready");
-        const uidEl = document.getElementById("cloudUserIdDisplay");
-        if (uidEl) uidEl.textContent = "Mode: Offline / Preview Ready";
-        if (products.length === 0) {
-          products = DEFAULT_PRODUCTS.map(p => ({ ...p }));
-        }
-        return;
-      }
-
-      onAuthStateChanged(auth, (user) => {
-        if (user) {
-          currentUser = user;
-          currentUserId = user.uid;
-          const uidEl = document.getElementById("cloudUserIdDisplay");
-          if (uidEl) uidEl.textContent = `User ID: ${currentUserId}`;
-          startFirestoreListeners();
-        }
-      });
-
-      try {
-        if (typeof __initial_auth_token !== "undefined" && __initial_auth_token) {
-          await signInWithCustomToken(auth, __initial_auth_token);
-        } else {
-          await signInAnonymously(auth);
-        }
-      } catch (err) {
-        console.error("Firebase Auth error:", err);
-        setSyncIndicator("error", "Auth Failed");
-      }
-    }
-
-    // ========================================================
-    // UI HELPERS & NAVIGATION
-    // ========================================================
     function updateBadges() {
       const ob = document.getElementById("sidebarOrderBadge");
       const rb = document.getElementById("sidebarRecycleBadge");
@@ -1004,13 +847,8 @@
       const mb = document.getElementById("mobileShopName");
       if (sb) sb.value = clean;
       if (mb) mb.value = clean;
-      if (!currentUser || !currentUserId) return;
-      try {
-        await setDoc(userDoc("settings", "profile"), { shopName: clean, initialized: true }, { merge: true });
-        showToast("ဆိုင်နာမည် Cloud သို့ သိမ်းဆည်းပြီးပါပြီ");
-      } catch (e) {
-        console.error(e);
-      }
+      await window.__cloudBridge.saveSetting(clean);
+      showToast("ဆိုင်နာမည် သိမ်းဆည်းပြီးပါပြီ");
     }
 
     function switchView(viewName) {
@@ -1358,16 +1196,8 @@
       if (idx !== -1) orders[idx].status = newStatus;
       if (currentView === "orders") renderOrdersList();
       if (currentView === "dashboard") renderDashboard();
-      if (!currentUser || !currentUserId) {
-        showToast(`Status → ${newStatus}`);
-        return;
-      }
-      try {
-        await setDoc(userDoc("orders", orderId), { status: newStatus }, { merge: true });
-        showToast(`Status → ${newStatus}`);
-      } catch (e) {
-        console.error(e);
-      }
+      await window.__cloudBridge.saveOrder(orders[idx] || { id: orderId, status: newStatus });
+      showToast(`Status → ${newStatus}`);
     }
 
     // ========================================================
@@ -1405,19 +1235,10 @@
     async function toggleProductAvailability(prodId) {
       const p = products.find(item => item.id === prodId);
       if (!p) return;
-      const nextState = p.inStock === false ? true : false;
-      p.inStock = nextState;
+      p.inStock = p.inStock === false ? true : false;
       renderStockControl();
-      if (!currentUser || !currentUserId) {
-        showToast(`${p.name} → ${nextState ? "In Stock" : "Out of Stock"}`);
-        return;
-      }
-      try {
-        await setDoc(userDoc("products", prodId), { inStock: nextState }, { merge: true });
-        showToast(`${p.name} → ${nextState ? "In Stock" : "Out of Stock"}`);
-      } catch (e) {
-        console.error(e);
-      }
+      await window.__cloudBridge.saveProduct(p);
+      showToast(`${p.name} → ${p.inStock ? "In Stock" : "Out of Stock"}`);
     }
 
     // ========================================================
@@ -1439,18 +1260,13 @@
       nameInput.value = "";
       priceInput.value = "";
 
-      if (!currentUser || !currentUserId) {
-        products.push(newProd);
-        renderProductsCatalog();
-        showToast("ရေမွေး အသစ် သိမ်းပြီးပါပြီ");
-        return;
-      }
-      try {
-        await setDoc(userDoc("products", id), newProd);
-        showToast("ရေမွေး အသစ် Cloud သို့ သိမ်းပြီးပါပြီ");
-      } catch (err) {
-        console.error(err);
-      }
+      const existingIdx = products.findIndex(p => p.id === id);
+      if (existingIdx !== -1) products[existingIdx] = newProd;
+      else products.push(newProd);
+
+      renderProductsCatalog();
+      await window.__cloudBridge.saveProduct(newProd);
+      showToast("ရေမွေး အသစ် သိမ်းပြီးပါပြီ");
     }
 
     function renderProductsCatalog() {
@@ -1503,20 +1319,11 @@
       const item = recycleBin.find(o => o.id === orderId);
       if (!item) return;
       const { deletedAt, ...restored } = item;
-      if (!currentUser || !currentUserId) {
-        recycleBin = recycleBin.filter(o => o.id !== orderId);
-        orders.unshift(restored);
-        renderRecycleBin();
-        showToast("Order ပြန်လည်ရယူပြီးပါပြီ");
-        return;
-      }
-      try {
-        await setDoc(userDoc("orders", orderId), restored);
-        await deleteDoc(userDoc("recycleBin", orderId));
-        showToast("Order ပြန်လည်ရယူပြီးပါပြီ");
-      } catch (e) {
-        console.error(e);
-      }
+      recycleBin = recycleBin.filter(o => o.id !== orderId);
+      orders.unshift(restored);
+      renderRecycleBin();
+      await window.__cloudBridge.recoverOrderFromRecycle(restored);
+      showToast("Order ပြန်လည်ရယူပြီးပါပြီ");
     }
 
     function renderReports() {
@@ -1848,49 +1655,37 @@
         notes: document.getElementById("ordNotes").value.trim()
       };
 
-      try {
-        let savedOrder;
-        if (editingOrderId) {
-          const existing = orders.find(o => o.id === editingOrderId) || {};
-          savedOrder = { ...existing, ...payload, id: editingOrderId };
-          if (currentUser && currentUserId) {
-            await setDoc(userDoc("orders", editingOrderId), savedOrder, { merge: true });
-          } else {
-            const idx = orders.findIndex(o => o.id === editingOrderId);
-            if (idx !== -1) orders[idx] = savedOrder;
-          }
-          showToast("Order ပြင်ဆင်ပြီးပါပြီ");
-        } else {
-          const now = new Date();
-          const dateStr = now.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) +
-            " • " + now.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
-          const newId = `ORD-${Math.floor(1000 + Math.random() * 9000)}`;
-          savedOrder = {
-            id: newId,
-            createdAt: Date.now(),
-            dateStr,
-            ...payload
-          };
-          if (currentUser && currentUserId) {
-            await setDoc(userDoc("orders", newId), savedOrder);
-          } else {
-            orders.unshift(savedOrder);
-          }
-          showToast("Order အသစ် သိမ်းဆည်းပြီးပါပြီ");
-        }
-
-        updateBadges();
-        if (currentView === "dashboard") renderDashboard();
-        if (currentView === "orders") renderOrdersList();
-        if (currentView === "customers") renderCustomersCRM();
-        if (currentView === "reports") renderReports();
-
-        closeCreateOrderModal();
-        if (savedOrder) openReceiptModalData(savedOrder);
-      } catch (err) {
-        console.error("Save order error:", err);
-        showToast("သိမ်းဆည်းရာတွင် အမှားရှိနေပါသည်");
+      let savedOrder;
+      if (editingOrderId) {
+        const existing = orders.find(o => o.id === editingOrderId) || {};
+        savedOrder = { ...existing, ...payload, id: editingOrderId };
+        const idx = orders.findIndex(o => o.id === editingOrderId);
+        if (idx !== -1) orders[idx] = savedOrder;
+        showToast("Order ပြင်ဆင်ပြီးပါပြီ");
+      } else {
+        const now = new Date();
+        const dateStr = now.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) +
+          " • " + now.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
+        const newId = `ORD-${Math.floor(1000 + Math.random() * 9000)}`;
+        savedOrder = {
+          id: newId,
+          createdAt: Date.now(),
+          dateStr,
+          ...payload
+        };
+        orders.unshift(savedOrder);
+        showToast("Order အသစ် သိမ်းဆည်းပြီးပါပြီ");
       }
+
+      updateBadges();
+      if (currentView === "dashboard") renderDashboard();
+      if (currentView === "orders") renderOrdersList();
+      if (currentView === "customers") renderCustomersCRM();
+      if (currentView === "reports") renderReports();
+
+      closeCreateOrderModal();
+      if (savedOrder) openReceiptModalData(savedOrder);
+      await window.__cloudBridge.saveOrder(savedOrder);
     }
 
     // ========================================================
@@ -2064,48 +1859,36 @@
     }
 
     async function executeConfirmedDelete() {
-      try {
-        if (pendingDeleteType === "order" && pendingDeleteId) {
-          const target = orders.find(o => o.id === pendingDeleteId);
-          if (target) {
-            if (currentUser && currentUserId) {
-              await setDoc(userDoc("recycleBin", pendingDeleteId), { ...target, deletedAt: Date.now() });
-              await deleteDoc(userDoc("orders", pendingDeleteId));
-            } else {
-              recycleBin.unshift({ ...target, deletedAt: Date.now() });
-              orders = orders.filter(o => o.id !== pendingDeleteId);
-            }
-            showToast("Recycle Bin သို့ ရွှေ့ပြီးပါပြီ");
-          }
-        } else if (pendingDeleteType === "product" && pendingDeleteId) {
-          if (currentUser && currentUserId) {
-            await deleteDoc(userDoc("products", pendingDeleteId));
-          } else {
-            products = products.filter(p => p.id !== pendingDeleteId);
-          }
-          showToast("ရေမွေး ဖျက်ပြီးပါပြီ");
-        } else if (pendingDeleteType === "clearAllOrders") {
-          if (currentUser && currentUserId) {
-            const batch = writeBatch(db);
-            orders.forEach(o => batch.delete(userDoc("orders", o.id)));
-            recycleBin.forEach(r => batch.delete(userDoc("recycleBin", r.id)));
-            await batch.commit();
-          } else {
-            orders = [];
-            recycleBin = [];
-          }
-          showToast("Customer နှင့် Order စာရင်းအားလုံး ရှင်းလင်းပြီးပါပြီ");
+      if (pendingDeleteType === "order" && pendingDeleteId) {
+        const target = orders.find(o => o.id === pendingDeleteId);
+        if (target) {
+          const trashed = { ...target, deletedAt: Date.now() };
+          recycleBin.unshift(trashed);
+          orders = orders.filter(o => o.id !== pendingDeleteId);
+          await window.__cloudBridge.moveOrderToRecycle(trashed);
+          showToast("Recycle Bin သို့ ရွှေ့ပြီးပါပြီ");
         }
-        updateBadges();
-        if (currentView === "dashboard") renderDashboard();
-        if (currentView === "orders") renderOrdersList();
-        if (currentView === "products") renderProductsCatalog();
-        if (currentView === "customers") renderCustomersCRM();
-        if (currentView === "recycle") renderRecycleBin();
-        if (currentView === "reports") renderReports();
-      } catch (e) {
-        console.error(e);
+      } else if (pendingDeleteType === "product" && pendingDeleteId) {
+        const delId = pendingDeleteId;
+        products = products.filter(p => p.id !== delId);
+        await window.__cloudBridge.deleteProduct(delId);
+        showToast("ရေမွေး ဖျက်ပြီးပါပြီ");
+      } else if (pendingDeleteType === "clearAllOrders") {
+        const oldOrders = [...orders];
+        const oldRecycle = [...recycleBin];
+        orders = [];
+        recycleBin = [];
+        await window.__cloudBridge.clearAllOrdersCloud(oldOrders, oldRecycle);
+        showToast("Customer နှင့် Order စာရင်းအားလုံး ရှင်းလင်းပြီးပါပြီ");
       }
+
+      updateBadges();
+      if (currentView === "dashboard") renderDashboard();
+      if (currentView === "orders") renderOrdersList();
+      if (currentView === "products") renderProductsCatalog();
+      if (currentView === "customers") renderCustomersCRM();
+      if (currentView === "recycle") renderRecycleBin();
+      if (currentView === "reports") renderReports();
       closeConfirmDeleteModal();
     }
 
@@ -2136,27 +1919,26 @@
 
     function importBackupJSON(e) {
       const file = e.target.files?.[0];
-      if (!file || !currentUser) return;
+      if (!file) return;
       const reader = new FileReader();
       reader.onload = async function (evt) {
         try {
           const parsed = JSON.parse(evt.target.result);
-          const batch = writeBatch(db);
-          if (Array.isArray(parsed.products)) {
-            parsed.products.forEach(p => batch.set(userDoc("products", p.id), p));
-          }
-          if (Array.isArray(parsed.orders)) {
-            parsed.orders.forEach(o => batch.set(userDoc("orders", o.id), o));
-          }
-          if (Array.isArray(parsed.recycleBin)) {
-            parsed.recycleBin.forEach(r => batch.set(userDoc("recycleBin", r.id), r));
-          }
+          if (Array.isArray(parsed.products)) products = parsed.products;
+          if (Array.isArray(parsed.orders)) orders = parsed.orders;
+          if (Array.isArray(parsed.recycleBin)) recycleBin = parsed.recycleBin;
           if (parsed.shopName) {
-            batch.set(userDoc("settings", "profile"), { shopName: parsed.shopName, initialized: true }, { merge: true });
+            shopName = parsed.shopName;
+            const sb = document.getElementById("sidebarShopName");
+            const mb = document.getElementById("mobileShopName");
+            if (sb) sb.value = shopName;
+            if (mb) mb.value = shopName;
           }
-          await batch.commit();
+          updateBadges();
+          switchView(currentView);
+          await window.__cloudBridge.importBackupCloud(parsed);
           closeSyncModal();
-          showToast("Backup Data ကို Cloud သို့ တင်ပြီးပါပြီ");
+          showToast("Backup Data ကို တင်ပြီးပါပြီ");
         } catch (err) {
           showToast("Backup ဖိုင် မမှန်ကန်ပါ");
         }
@@ -2191,64 +1973,165 @@
       showToast("CSV ဖိုင် ထုတ်ယူပြီးပါပြီ");
     }
 
-    // Expose handlers to global window for inline onclick/oninput attributes
-    Object.assign(window, {
-      toggleTheme,
-      updateShopName,
-      switchView,
-      renderOrdersList,
-      renderCustomersCRM,
-      setChannelFilter,
-      setStatusFilter,
-      updateOrderStatus,
-      toggleProductAvailability,
-      handleAddProduct,
-      setCrmFilter,
-      toggleCustomerOrders,
-      recoverOrder,
-      setModalChannel,
-      setModalPayMethod,
-      setModalPayStatus,
-      toggleModalScent,
-      toggleOrderOptionalFields,
-      setQuickDeliv,
-      handlePhoneLookup,
-      applyRepeatCustomerData,
-      openCreateOrderModal,
-      openEditOrderModal,
-      closeCreateOrderModal,
-      addOrderItemRow,
-      removeOrderItemRow,
-      onSelectOrderItemProduct,
-      stepModalItemQty,
-      recalcOrderTotals,
-      handleSaveOrder,
-      openReceiptModal,
-      closeReceiptModal,
-      copyReceiptText,
-      printReceipt,
-      promptDeleteOrder,
-      promptDeleteProduct,
-      promptClearAllOrders,
-      promptClearCustomerData,
-      closeConfirmDeleteModal,
-      executeConfirmedDelete,
-      openSyncModal,
-      closeSyncModal,
-      exportBackupJSON,
-      importBackupJSON,
-      exportOrdersCSV
-    });
+    // Boot UI immediately without waiting for network modules
+    initTheme();
+    switchView("dashboard");
+    refreshIcons();
+  </script>
 
-    // ========================================================
-    // INIT
-    // ========================================================
-    window.addEventListener("DOMContentLoaded", () => {
-      initTheme();
-      switchView("dashboard");
-      refreshIcons();
-      initFirebaseAuth();
-    });
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, deleteDoc, onSnapshot, collection, writeBatch } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    const appId = typeof __app_id !== "undefined" ? __app_id : "default-app-id";
+    let firebaseConfig = {};
+    try {
+      firebaseConfig = typeof __firebase_config !== "undefined" ? JSON.parse(__firebase_config) : {};
+    } catch (e) {
+      console.error("Invalid Firebase config:", e);
+    }
+
+    let unsubscribers = [];
+
+    async function initFirebaseSync() {
+      setSyncIndicator("connecting", "Connecting...");
+      if (!firebaseConfig || !firebaseConfig.apiKey) {
+        setSyncIndicator("online", "Local Ready");
+        const uidEl = document.getElementById("cloudUserIdDisplay");
+        if (uidEl) uidEl.textContent = "Mode: Offline / Preview Ready";
+        return;
+      }
+
+      try {
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+
+        const userCol = (colName) => collection(db, "artifacts", appId, "users", currentUserId, colName);
+        const userDoc = (colName, docId) => doc(db, "artifacts", appId, "users", currentUserId, colName, docId);
+
+        window.__cloudBridge = {
+          saveSetting: async (name) => {
+            if (!currentUser || !currentUserId) return;
+            await setDoc(userDoc("settings", "profile"), { shopName: name, initialized: true }, { merge: true });
+          },
+          saveProduct: async (prod) => {
+            if (!currentUser || !currentUserId) return;
+            await setDoc(userDoc("products", prod.id), prod, { merge: true });
+          },
+          deleteProduct: async (prodId) => {
+            if (!currentUser || !currentUserId) return;
+            await deleteDoc(userDoc("products", prodId));
+          },
+          saveOrder: async (ord) => {
+            if (!currentUser || !currentUserId || !ord) return;
+            await setDoc(userDoc("orders", ord.id), ord, { merge: true });
+          },
+          moveOrderToRecycle: async (trashed) => {
+            if (!currentUser || !currentUserId) return;
+            await setDoc(userDoc("recycleBin", trashed.id), trashed);
+            await deleteDoc(userDoc("orders", trashed.id));
+          },
+          recoverOrderFromRecycle: async (restored) => {
+            if (!currentUser || !currentUserId) return;
+            await setDoc(userDoc("orders", restored.id), restored);
+            await deleteDoc(userDoc("recycleBin", restored.id));
+          },
+          clearAllOrdersCloud: async (oldOrders, oldRecycle) => {
+            if (!currentUser || !currentUserId) return;
+            const batch = writeBatch(db);
+            oldOrders.forEach(o => batch.delete(userDoc("orders", o.id)));
+            oldRecycle.forEach(r => batch.delete(userDoc("recycleBin", r.id)));
+            await batch.commit();
+          },
+          importBackupCloud: async (parsed) => {
+            if (!currentUser || !currentUserId) return;
+            const batch = writeBatch(db);
+            if (Array.isArray(parsed.products)) parsed.products.forEach(p => batch.set(userDoc("products", p.id), p));
+            if (Array.isArray(parsed.orders)) parsed.orders.forEach(o => batch.set(userDoc("orders", o.id), o));
+            if (Array.isArray(parsed.recycleBin)) parsed.recycleBin.forEach(r => batch.set(userDoc("recycleBin", r.id), r));
+            if (parsed.shopName) batch.set(userDoc("settings", "profile"), { shopName: parsed.shopName, initialized: true }, { merge: true });
+            await batch.commit();
+          }
+        };
+
+        let settingsChecked = false;
+        onAuthStateChanged(auth, (user) => {
+          if (!user) return;
+          currentUser = user;
+          currentUserId = user.uid;
+          const uidEl = document.getElementById("cloudUserIdDisplay");
+          if (uidEl) uidEl.textContent = `User ID: ${currentUserId}`;
+
+          unsubscribers.forEach(u => u());
+          unsubscribers = [];
+
+          unsubscribers.push(
+            onSnapshot(userDoc("settings", "profile"), async (snap) => {
+              if (snap.exists()) {
+                const data = snap.data();
+                if (data.shopName) {
+                  shopName = data.shopName;
+                  const sb = document.getElementById("sidebarShopName");
+                  const mb = document.getElementById("mobileShopName");
+                  if (sb) sb.value = shopName;
+                  if (mb) mb.value = shopName;
+                }
+              } else if (!settingsChecked) {
+                settingsChecked = true;
+                const batch = writeBatch(db);
+                DEFAULT_PRODUCTS.forEach(p => batch.set(userDoc("products", p.id), p));
+                batch.set(userDoc("settings", "profile"), { shopName: "Aroma Hub", initialized: true });
+                await batch.commit();
+              }
+              setSyncIndicator("online", "Cloud Synced");
+            }, () => setSyncIndicator("error", "Sync Error")),
+
+            onSnapshot(userCol("products"), (snap) => {
+              const list = [];
+              snap.forEach(d => list.push({ id: d.id, ...d.data() }));
+              list.sort((a, b) => String(a.id).localeCompare(String(b.id)));
+              products = list;
+              if (currentView === "stock") renderStockControl();
+              if (currentView === "products") renderProductsCatalog();
+            }),
+
+            onSnapshot(userCol("orders"), (snap) => {
+              const list = [];
+              snap.forEach(d => list.push({ id: d.id, ...d.data() }));
+              list.sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
+              orders = list;
+              updateBadges();
+              if (currentView === "dashboard") renderDashboard();
+              if (currentView === "orders") renderOrdersList();
+              if (currentView === "customers") renderCustomersCRM();
+              if (currentView === "reports") renderReports();
+            }),
+
+            onSnapshot(userCol("recycleBin"), (snap) => {
+              const list = [];
+              snap.forEach(d => list.push({ id: d.id, ...d.data() }));
+              list.sort((a, b) => Number(b.deletedAt || 0) - Number(a.deletedAt || 0));
+              recycleBin = list;
+              updateBadges();
+              if (currentView === "recycle") renderRecycleBin();
+            })
+          );
+        });
+
+        if (typeof __initial_auth_token !== "undefined" && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+      } catch (err) {
+        console.error("Firebase init error:", err);
+        setSyncIndicator("online", "Local Ready");
+      }
+    }
+
+    initFirebaseSync();
   </script>
 </body>
 </html>
